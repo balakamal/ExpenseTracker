@@ -337,31 +337,6 @@ private fun SpendwellBottomBar(
                 }
             }
         }
-
-        AnimatedVisibility(
-            visible = isBottomBarVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter)
-        ) {
-            SpendwellBottomBar(
-                currentRoute = currentRoute,
-                onNavigateToDestination = { screen ->
-                    if (screen.route == Screen.Dashboard.route) {
-                        navController.popBackStack(Screen.Dashboard.route, inclusive = false)
-                    } else {
-                        navController.navigate(screen.route) {
-                            popUpTo(Screen.Dashboard.route) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
-                },
-                onCenterActionClick = { showGlobalLogSheet = true }
-            )
-        }
     }
 }
 
