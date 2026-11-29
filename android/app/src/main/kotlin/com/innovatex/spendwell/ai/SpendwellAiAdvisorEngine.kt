@@ -81,9 +81,79 @@ class SpendwellAiAdvisorEngine @Inject constructor(
         preferencesRepository.setAiEngineMode(mode)
     }
 
+    private val llmLock = Any()
+    private val llmGuardPrefs by lazy {
+        context.getSharedPreferences("spendwell_llm_guard", Context.MODE_PRIVATE)
+    }
+
+    private fun logAiDebug(msg: String) {
+        Log.i(TAG, msg)
+        try {
+            val logFile = File(context.filesDir, "ai_debug.log")
+            val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ENGLISH).format(Date())
+            logFile.appendText("[$ts] $msg\n")
+        } catch (_: Throwable) {}
+    }
+
+    private fun isModelBinaryValid(file: File): Boolean {
+        if (!file.exists() || file.length() < 50_000_000L) {
+            lastInitErrorMessage = "Model file missing or too small (${file.length()} bytes)"
+            return false
+        }
+        return try {
+            val header = ByteArray(32)
+            val read = file.inputStream().use { it.read(header) }
+            if (read < 8) {
+                lastInitErrorMessage = "Model file unreadable ($read bytes)"
+                return false
+            }
+            val headText = String(header, 0, read, Charsets.UTF_8).trimStart()
+            if (headText.startsWith("<") || headText.startsWith("{") ||
+                headText.startsWith("AccessDenied", ignoreCase = true) ||
+                headText.startsWith("Unauthorized", ignoreCase = true)
+            ) {
+                lastInitErrorMessage = "Downloaded file is HTML/JSON error text, not a binary model"
+                logAiDebug("Invalid model header detected: ${headText.take(24)}")
+                return false
+            }
+            val hexHead = header.take(8).joinToString("") { "%02x".format(it) }
+            logAiDebug("Validated model binary: size=${file.length()}, header=0x$hexHead")
+            true
+        } catch (t: Throwable) {
+            lastInitErrorMessage = "Header check failed: ${t.message}"
+            false
+        }
+    }
+
+    private fun isNativeCrashTrippedFor(file: File): Boolean {
+        val inFlight = llmGuardPrefs.getBoolean("llm_in_flight", false)
+        val trippedSize = llmGuardPrefs.getLong("tripped_file_size", -1L)
+        if (inFlight) {
+            val stage = llmGuardPrefs.getString("in_flight_stage", "unknown") ?: "unknown"
+            logAiDebug("CIRCUIT BREAKER: Previous native crash detected at stage='$stage', size=${file.length()}")
+            llmGuardPrefs.edit()
+                .putBoolean("llm_in_flight", false)
+                .putLong("tripped_file_size", file.length())
+                .putString("last_native_crash_stage", stage)
+                .commit()
+            lastInitErrorMessage = "Native crash occurred previously at $stage; using fast on-device engine."
+            return true
+        }
+        if (trippedSize == file.length()) {
+            val stage = llmGuardPrefs.getString("last_native_crash_stage", "native_init")
+            lastInitErrorMessage = "Gemma 2B disabled after native crash at $stage (re-download to retry)."
+            return true
+        }
+        return false
+    }
+
+    fun clearNativeCrashGuard() {
+        llmGuardPrefs.edit().clear().commit()
+    }
+
     fun isGemmaModelReady(): Boolean {
         val file = modelDownloadManager.getModelFile()
-        return file.exists() && file.length() > 10_000_000L
+        return file.exists() && file.length() > 50_000_000L && !isNativeCrashTrippedFor(file)
     }
 
     @Volatile
@@ -99,31 +169,53 @@ class SpendwellAiAdvisorEngine @Inject constructor(
     var lastInferenceErrorMessage: String? = null
         private set
 
-    private fun getOrInitLlmInference(modelFile: File): Any? {
+    private fun getOrInitLlmInference(modelFile: File): Any? = synchronized(llmLock) {
         if (llmInferenceInstance != null && lastLoadedPath == modelFile.absolutePath) {
-            return llmInferenceInstance
+            return@synchronized llmInferenceInstance
+        }
+        if (!isModelBinaryValid(modelFile) || isNativeCrashTrippedFor(modelFile)) {
+            return@synchronized null
         }
 
-        // 1. Try MediaPipe Tasks GenAI LlmInference
+        // 1. Try MediaPipe Tasks GenAI LlmInference (with explicit CPU backend for Adreno/S24 stability)
         try {
             val optionsClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference\$LlmInferenceOptions")
             val builderMethod = optionsClass.getMethod("builder")
             val builder = builderMethod.invoke(null)
             builder.javaClass.getMethod("setModelPath", String::class.java).invoke(builder, modelFile.absolutePath)
             builder.javaClass.getMethod("setMaxTokens", Int::class.javaPrimitiveType).invoke(builder, 512)
+            // Explicitly prefer CPU backend for gemma-2b-it-cpu-int4.bin to avoid GPU/OpenCL driver crashes
+            try {
+                val backendEnum = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference\$Backend")
+                val cpuVal = backendEnum.enumConstants?.firstOrNull { it.toString() == "CPU" }
+                if (cpuVal != null) {
+                    builder.javaClass.methods.firstOrNull { it.name == "setPreferredBackend" && it.parameterTypes.size == 1 }
+                        ?.invoke(builder, cpuVal)
+                }
+            } catch (_: Throwable) {}
             val options = builder.javaClass.getMethod("build").invoke(builder)
 
             val llmClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference")
             val createMethod = llmClass.getMethod("createFromOptions", Context::class.java, optionsClass)
+
+            logAiDebug("Initializing MediaPipe LlmInference (size=${modelFile.length()})")
+            llmGuardPrefs.edit()
+                .putBoolean("llm_in_flight", true)
+                .putString("in_flight_stage", "mediapipe_createFromOptions")
+                .commit()
+
             val instance = createMethod.invoke(null, context, options)
+
+            llmGuardPrefs.edit().putBoolean("llm_in_flight", false).commit()
             llmInferenceInstance = instance
             lastLoadedPath = modelFile.absolutePath
             lastInitErrorMessage = null
-            Log.i(TAG, "Gemma 2B MediaPipe on-device inference successfully initialized from ${modelFile.absolutePath}")
-            return instance
+            logAiDebug("MediaPipe LlmInference initialized successfully")
+            return@synchronized instance
         } catch (e: Throwable) {
+            llmGuardPrefs.edit().putBoolean("llm_in_flight", false).commit()
             val causeMsg = e.cause?.message ?: e.message ?: e.javaClass.simpleName
-            Log.w(TAG, "MediaPipe LlmInference initialization attempt failed: $causeMsg")
+            logAiDebug("MediaPipe LlmInference init failed: $causeMsg")
             lastInitErrorMessage = "MediaPipe: $causeMsg"
         }
 
@@ -168,33 +260,48 @@ class SpendwellAiAdvisorEngine @Inject constructor(
                     val engineClass = Class.forName("com.google.ai.edge.litertlm.Engine")
                     val engineInstance = engineClass.getConstructor(engineConfigClass).newInstance(config)
                     val initMethod = engineClass.getMethod("initialize")
+                    logAiDebug("Initializing LiteRT-LM Engine (size=${modelFile.length()})")
+                    llmGuardPrefs.edit()
+                        .putBoolean("llm_in_flight", true)
+                        .putString("in_flight_stage", "litert_initialize")
+                        .commit()
                     initMethod.invoke(engineInstance)
+                    llmGuardPrefs.edit().putBoolean("llm_in_flight", false).commit()
 
                     llmInferenceInstance = engineInstance
                     lastLoadedPath = modelFile.absolutePath
                     lastInitErrorMessage = null
-                    Log.i(TAG, "LiteRT-LM Engine successfully initialized from ${modelFile.absolutePath}")
-                    return engineInstance
+                    logAiDebug("LiteRT-LM Engine initialized successfully")
+                    return@synchronized engineInstance
                 }
             }
         } catch (e: Throwable) {
+            llmGuardPrefs.edit().putBoolean("llm_in_flight", false).commit()
             val causeMsg = e.cause?.message ?: e.message ?: e.javaClass.simpleName
-            Log.w(TAG, "LiteRT-LM Engine initialization attempt failed: $causeMsg")
+            logAiDebug("LiteRT-LM Engine init failed: $causeMsg")
             lastInitErrorMessage = (lastInitErrorMessage?.let { "$it; LiteRT: $causeMsg" }) ?: "LiteRT: $causeMsg"
         }
 
-        return null
+        return@synchronized null
     }
 
-    private fun runGemmaInference(instance: Any, prompt: String): String? {
+    private fun runGemmaInference(instance: Any, prompt: String): String? = synchronized(llmLock) {
         lastInferenceErrorMessage = null
         // 1. Try generateResponse (MediaPipe LlmInference)
         try {
             val generateMethod = instance.javaClass.getMethod("generateResponse", String::class.java)
+            logAiDebug("Running MediaPipe generateResponse (promptChars=${prompt.length})")
+            llmGuardPrefs.edit()
+                .putBoolean("llm_in_flight", true)
+                .putString("in_flight_stage", "mediapipe_generateResponse")
+                .commit()
             val response = generateMethod.invoke(instance, prompt) as? String
-            if (!response.isNullOrBlank()) return response.trim()
+            llmGuardPrefs.edit().putBoolean("llm_in_flight", false).commit()
+            if (!response.isNullOrBlank()) return@synchronized response.trim()
         } catch (e: Throwable) {
+            llmGuardPrefs.edit().putBoolean("llm_in_flight", false).commit()
             lastInferenceErrorMessage = e.cause?.message ?: e.message
+            logAiDebug("MediaPipe generateResponse failed: $lastInferenceErrorMessage")
         }
 
         // 2. Try LiteRT-LM createConversation + sendMessage
@@ -210,14 +317,14 @@ class SpendwellAiAdvisorEngine @Inject constructor(
                 if (sendMethod != null) {
                     val result = sendMethod.invoke(conversation, prompt)
                     if (result is String && result.isNotBlank()) {
-                        return result.trim()
+                        return@synchronized result.trim()
                     } else if (result != null) {
                         val textProp = result.javaClass.methods.firstOrNull {
                             it.name == "getText" || it.name == "getContent"
                         }
                         val str = (textProp?.invoke(result) as? String) ?: result.toString()
                         if (str.isNotBlank() && !str.startsWith(result.javaClass.name)) {
-                            return str.trim()
+                            return@synchronized str.trim()
                         }
                     }
                 }
@@ -226,7 +333,7 @@ class SpendwellAiAdvisorEngine @Inject constructor(
             lastInferenceErrorMessage = e.cause?.message ?: e.message
         }
 
-        return null
+        return@synchronized null
     }
 
     fun buildGemmaPrompt(
