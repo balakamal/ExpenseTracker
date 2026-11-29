@@ -484,24 +484,28 @@ User Question: $query
                 runDeterministicAppEngine()
         }
 
-        // Attempt LLM execution
+        // Attempt LLM execution safely (never crash on native/OOM errors)
         if (isModelFileExisting) {
-            val llm = getOrInitLlmInference(modelFile)
-            if (llm != null) {
-                val prompt = buildGemmaPrompt(
-                    userName = userName,
-                    query = query,
-                    summary = summary,
-                    recurring = recurring,
-                    accounts = accounts,
-                    recentTransactions = allTx.sortedByDescending { it.timestamp }.take(20),
-                    priorSummary = priorSummary,
-                    recentChatTurns = recentChatTurns
-                )
-                val gemmaResponse = runGemmaInference(llm, prompt)
-                if (!gemmaResponse.isNullOrBlank()) {
-                    return@withContext gemmaResponse.trim()
+            try {
+                val llm = getOrInitLlmInference(modelFile)
+                if (llm != null) {
+                    val prompt = buildGemmaPrompt(
+                        userName = userName,
+                        query = query,
+                        summary = summary,
+                        recurring = recurring,
+                        accounts = accounts,
+                        recentTransactions = allTx.sortedByDescending { it.timestamp }.take(20),
+                        priorSummary = priorSummary,
+                        recentChatTurns = recentChatTurns
+                    )
+                    val gemmaResponse = runGemmaInference(llm, prompt)
+                    if (!gemmaResponse.isNullOrBlank()) {
+                        return@withContext gemmaResponse.trim()
+                    }
                 }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Gemma inference fallback triggered: ${t.message}")
             }
         }
 
@@ -627,6 +631,53 @@ User Question: $query
 
         response
     }
+
+    /**
+     * Runs an on-device Gemma 2B audit pass over ambiguous transaction snippets to identify
+     * hidden credit-card bill payments or self-transfers. Returns a map of txId -> FinancialNature name.
+     */
+    suspend fun auditTransactionsWithLlm(candidates: List<Pair<String, String>>): Pair<Boolean, Map<String, String>> =
+        withContext(dispatchers.io) {
+            if (candidates.isEmpty() || !isGemmaModelReady()) return@withContext Pair(false, emptyMap())
+            val mode = preferencesRepository.aiEngineMode.first()
+            if (mode == "APP_ENGINE") return@withContext Pair(false, emptyMap())
+
+            val modelFile = modelDownloadManager.getModelFile()
+            val llm = try {
+                getOrInitLlmInference(modelFile)
+            } catch (_: Throwable) {
+                null
+            } ?: return@withContext Pair(false, emptyMap())
+
+            val lines = candidates.take(10).joinToString("\n") { (id, desc) -> "$id: $desc" }
+            val prompt = """
+<start_of_turn>user
+Classify each transaction ID as EXPENSE, CREDIT_CARD_BILL_PAYMENT, or INTERNAL_TRANSFER.
+Reply only with lines in the format `ID=LABEL`.
+$lines
+<end_of_turn>
+<start_of_turn>model
+""".trimIndent()
+
+            val raw = try {
+                runGemmaInference(llm, prompt)
+            } catch (_: Throwable) {
+                null
+            } ?: return@withContext Pair(true, emptyMap())
+
+            val result = mutableMapOf<String, String>()
+            raw.lines().forEach { line ->
+                val parts = line.split("=", limit = 2)
+                if (parts.size == 2) {
+                    val id = parts[0].trim()
+                    val label = parts[1].trim().uppercase(Locale.ROOT)
+                    if (label == "CREDIT_CARD_BILL_PAYMENT" || label == "INTERNAL_TRANSFER") {
+                        result[id] = label
+                    }
+                }
+            }
+            Pair(true, result)
+        }
 
     // ---------------------------------------------------------
     // AI Transaction Intelligence & Accuracy Processing (Item 5)

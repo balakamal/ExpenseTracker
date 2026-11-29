@@ -75,8 +75,9 @@ class SettingsViewModel @Inject constructor(
                 if (report.newDuplicatesFlagged > 0 || report.creditCardBillsReclassified > 0) {
                     SpendwellWidgetManager.updateAllWidgets(context)
                 }
+                val engineLabel = if (report.usedLlm) "Regex + Gemma 2B" else "Regex"
                 _lastAuditSummary.value =
-                    "Scanned ${report.scannedCount} items · ${report.newDuplicatesFlagged} duplicate(s) flagged · ${report.creditCardBillsReclassified} transfer/bill(s) adjusted"
+                    "Scanned ${report.scannedCount} items ($engineLabel) · ${report.newDuplicatesFlagged} duplicate(s) flagged · ${report.creditCardBillsReclassified} transfer/bill(s) adjusted"
             } catch (e: Throwable) {
                 _lastAuditSummary.value = "Audit failed: ${e.message ?: "Unknown error"}"
             } finally {

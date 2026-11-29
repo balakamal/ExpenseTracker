@@ -1,9 +1,11 @@
 package com.innovatex.spendwell.transactionengine
 
 import androidx.room.withTransaction
+import com.innovatex.spendwell.ai.SpendwellAiAdvisorEngine
 import com.innovatex.spendwell.core.DispatcherProvider
 import com.innovatex.spendwell.database.SpendwellDatabase
 import com.innovatex.spendwell.database.entity.DuplicateCandidateEntity
+import com.innovatex.spendwell.database.entity.TransactionEntity
 import com.innovatex.spendwell.domain.model.FinancialNature
 import com.innovatex.spendwell.domain.model.TransactionStatus
 import kotlinx.coroutines.withContext
@@ -17,7 +19,8 @@ import kotlin.math.abs
 data class LedgerAuditReport(
     val scannedCount: Int,
     val creditCardBillsReclassified: Int,
-    val newDuplicatesFlagged: Int
+    val newDuplicatesFlagged: Int,
+    val usedLlm: Boolean = false
 )
 
 /**
@@ -27,6 +30,7 @@ data class LedgerAuditReport(
 @Singleton
 class LedgerDeduplicationAuditor @Inject constructor(
     private val database: SpendwellDatabase,
+    private val aiAdvisorEngine: SpendwellAiAdvisorEngine,
     private val dispatchers: DispatcherProvider
 ) {
 
@@ -37,6 +41,7 @@ class LedgerDeduplicationAuditor @Inject constructor(
         var reclassifiedCount = 0
         var flaggedDuplicates = 0
         var scanned = 0
+        var llmCandidates: List<TransactionEntity> = emptyList()
 
         database.withTransaction {
             val txDao = database.transactionDao()
@@ -130,12 +135,35 @@ class LedgerDeduplicationAuditor @Inject constructor(
                     }
                 }
             }
+
+            llmCandidates = recent.filter {
+                it.financialNature == FinancialNature.CONSUMPTION_EXPENSE.name &&
+                    isGenericLabel(it.description)
+            }.take(10)
+        }
+
+        // 3. Optional On-Device Gemma 2B LLM verification pass (outside DB lock, then atomic commit)
+        val (usedLlm, llmUpdates) = aiAdvisorEngine.auditTransactionsWithLlm(
+            llmCandidates.map { it.id to "${it.description} | ${it.rawMessageSnippet ?: ""}" }
+        )
+        if (llmUpdates.isNotEmpty()) {
+            database.withTransaction {
+                val txDao = database.transactionDao()
+                for (tx in llmCandidates) {
+                    val newNature = llmUpdates[tx.id] ?: continue
+                    if (newNature != tx.financialNature) {
+                        txDao.update(tx.copy(financialNature = newNature, updatedAt = System.currentTimeMillis()))
+                        reclassifiedCount++
+                    }
+                }
+            }
         }
 
         LedgerAuditReport(
             scannedCount = scanned,
             creditCardBillsReclassified = reclassifiedCount,
-            newDuplicatesFlagged = flaggedDuplicates
+            newDuplicatesFlagged = flaggedDuplicates,
+            usedLlm = usedLlm
         )
     }
 

@@ -341,20 +341,6 @@ fun SettingsScreen(
             GroupedSettingsCard {
                 Column {
                     SettingsSwitchRow(
-                        title = "Private Mode",
-                        subtitle = "Keep all parsing and AI on-device",
-                        checked = isPrivateMode,
-                        onCheckedChange = { viewModel.setPrivateMode(it) }
-                    )
-                    SettingsDivider()
-                    SettingsSwitchRow(
-                        title = "Biometric Lock",
-                        subtitle = "Require fingerprint or face unlock",
-                        checked = isBiometricEnabled,
-                        onCheckedChange = { isBiometricEnabled = it }
-                    )
-                    SettingsDivider()
-                    SettingsSwitchRow(
                         title = "Nightly Ledger Audit",
                         subtitle = "Deduplicate & verify transfers while idle",
                         checked = auditScheduleEnabled,

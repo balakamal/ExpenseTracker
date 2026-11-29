@@ -162,8 +162,8 @@ fun AiAdvisorScreen(
                     userQuery = trimmed,
                     explicitEngineMode = aiEngineMode
                 )
-            } catch (e: Exception) {
-                // If anything fails, it is recorded in session or handled gracefully
+            } catch (_: Throwable) {
+                // Handled gracefully without crashing the UI
             } finally {
                 isThinking = false
             }
@@ -765,12 +765,13 @@ fun AiAdvisorScreen(
                 }
             }
 
-            // 4. Chat Input Bar & Disclaimer (with IME keyboard padding)
+            // 4. Chat Input Bar & Disclaimer (clears floating pill navbar + IME keyboard)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 86.dp)
             ) {
                 // Input Pill
                 Row(
