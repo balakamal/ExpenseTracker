@@ -1,6 +1,9 @@
 package com.innovatex.spendwell.data.repository
 
+import android.content.Context
 import androidx.paging.PagingSource
+import com.innovatex.spendwell.integrations.widget.SpendwellWidgetManager
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.innovatex.spendwell.common.Money
 import com.innovatex.spendwell.core.DispatcherProvider
 import com.innovatex.spendwell.database.dao.AccountDao
@@ -53,6 +56,7 @@ import javax.inject.Singleton
 
 @Singleton
 class TransactionRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val transactionDao: TransactionDao,
     private val categoryDao: CategoryDao,
     private val merchantDao: MerchantDao,
@@ -114,17 +118,20 @@ class TransactionRepositoryImpl @Inject constructor(
         val id = if (transaction.id.isNotBlank()) transaction.id else UUID.randomUUID().toString()
         val entity = transaction.copy(id = id).toEntity()
         transactionDao.insert(entity)
+        SpendwellWidgetManager.updateAllWidgets(context)
         id
     }
 
     override suspend fun updateTransaction(transaction: Transaction) = withContext(dispatchers.io) {
         transactionDao.update(transaction.toEntity())
+        SpendwellWidgetManager.updateAllWidgets(context)
     }
 
     override suspend fun deleteTransaction(id: String) = withContext(dispatchers.io) {
         val existing = transactionDao.getTransactionById(id)
         if (existing != null) {
             transactionDao.delete(existing)
+            SpendwellWidgetManager.updateAllWidgets(context)
         }
     }
 
@@ -136,11 +143,13 @@ class TransactionRepositoryImpl @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
         transactionDao.update(updated)
+        SpendwellWidgetManager.updateAllWidgets(context)
     }
 
     override suspend fun updateCategory(id: String, categoryId: String) = withContext(dispatchers.io) {
         val existing = transactionDao.getTransactionById(id) ?: return@withContext
         transactionDao.update(existing.copy(categoryId = categoryId, isReviewed = true, updatedAt = System.currentTimeMillis()))
+        SpendwellWidgetManager.updateAllWidgets(context)
     }
 }
 
