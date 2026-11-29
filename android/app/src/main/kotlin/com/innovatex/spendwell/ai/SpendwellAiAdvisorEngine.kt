@@ -323,42 +323,97 @@ User Question: $query
         val recurring = recurringPaymentRepository.observeActiveRecurring().first()
         val accounts = accountRepository.observeAccounts().first()
 
-        fun runDeterministicAppEngine(): String {
-            val nameGreeting = if (userName.isNotBlank()) "Hello $userName! " else ""
-            val lower = query.lowercase(Locale.ROOT)
+        val dailySummary = FinancialAnalyticsEngine.analyzeDaily(
+            transactions = allTx,
+            targetTimestamp = cal.timeInMillis
+        )
+        val weeklySummary = FinancialAnalyticsEngine.analyzeWeekly(
+            transactions = allTx,
+            weekOffset = 0
+        )
 
-            // 1. Check for specific merchant in user query (e.g. "Country Delight", "Swiggy", "Amazon")
+        fun runDeterministicAppEngine(): String {
+            val namePrefix = if (userName.isNotBlank()) "$userName, " else ""
+            val lower = query.lowercase(Locale.ROOT).trim()
+
+            // 0. Normal conversational & general finance queries
+            if (lower in listOf("hi", "hello", "hey", "hii", "yo", "good morning", "good afternoon", "good evening") ||
+                lower.startsWith("hi ") || lower.startsWith("hello ") || lower.startsWith("hey ")
+            ) {
+                val greeting = if (userName.isNotBlank()) "Hi $userName!" else "Hi!"
+                return "$greeting I'm your on-device financial advisor. Ask me about today's, this week's, or this month's spending, specific merchants, or general money tips."
+            }
+
+            if (lower.contains("how are you") || lower.contains("who are you") || lower.contains("what can you do")) {
+                return "I'm doing great and running privately on your device. I can answer general finance questions (like the 50/30/20 rule or emergency funds) or look up your daily, weekly, and monthly spending, balances, and recurring bills."
+            }
+
+            if (lower.contains("thank")) {
+                return "You're welcome! Let me know whenever you want a quick check-in on your finances."
+            }
+
+            if (lower.contains("50/30/20") || lower.contains("50 30 20")) {
+                val rate = String.format(Locale.ENGLISH, "%.1f%%", summary.savingsRatePercentage)
+                return "The 50/30/20 rule suggests 50% of after-tax income for needs, 30% for wants, and 20% for savings. This month your savings rate is $rate (${summary.netSavings.formatInr(true)} saved)."
+            }
+
+            if (lower.contains("emergency fund")) {
+                val monthlyOut = summary.totalExpenses.formatInr(true)
+                return "A solid emergency fund covers 3 to 6 months of essential expenses. Based on your current monthly spend of $monthlyOut, a 3-month cushion would be roughly ${(summary.totalExpenses * 3).formatInr(true)}."
+            }
+
+            // 1. Check for specific merchant in user query
             val matchingTx = allTx.filter { tx ->
                 tx.merchantName.isNotBlank() && lower.contains(tx.merchantName.lowercase(Locale.ROOT))
             }
             if (matchingTx.isNotEmpty()) {
                 val sample = matchingTx.first()
                 val totalSpent = matchingTx.fold(Money.ZERO) { acc, t -> acc + t.amount }
-                val txLines = matchingTx.take(3).joinToString("\n") { t ->
+                val txLines = matchingTx.take(4).joinToString("\n") { t ->
                     val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(Date(t.timestamp))
                     "• $dateStr: ${t.amount.formatInr(true)} (${t.categoryName})"
                 }
-                return "${nameGreeting}Yes! I found ${matchingTx.size} transaction(s) for '${sample.merchantName}' in your local ledger totaling ${totalSpent.formatInr(true)}:\n$txLines"
+                return "I found ${matchingTx.size} transaction(s) for ${sample.merchantName} totaling ${totalSpent.formatInr(true)}:\n$txLines"
             }
 
-            // 2. Check for "last transaction" or "latest transaction"
-            if (lower.contains("last") || lower.contains("latest") || lower.contains("recent transaction")) {
-                val latest = allTx.maxByOrNull { it.timestamp }
-                if (latest != null) {
-                    val dateStr = SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.ENGLISH).format(Date(latest.timestamp))
-                    return "${nameGreeting}Your most recent recorded transaction was '${latest.merchantName}' for ${latest.amount.formatInr(true)} on $dateStr (${latest.categoryName})."
+            // 2. Period-specific summaries (Today / This Week / Summary)
+            if (lower.contains("today") || lower.contains("daily")) {
+                val topCat = dailySummary.categoryBreakdown.firstOrNull()?.categoryName ?: "General"
+                return if (dailySummary.transactionCount == 0) {
+                    "${namePrefix}you haven't recorded any expenses today."
                 } else {
-                    return "${nameGreeting}You don't have any transactions recorded in your ledger yet."
+                    "${namePrefix}today you've spent ${dailySummary.totalExpenses.formatInr(true)} across ${dailySummary.transactionCount} transaction(s). Top category: $topCat."
                 }
             }
 
-            // 3. Check for bank / accounts / balance inquiry
+            if (lower.contains("week") || lower.contains("weekly")) {
+                val peak = weeklySummary.peakDayLabel.ifBlank { "—" }
+                return "${namePrefix}this week you've spent ${weeklySummary.totalExpenses.formatInr(true)} (averaging ${weeklySummary.averageDailySpend.formatInr(true)}/day), with ${weeklySummary.netSavings.formatInr(true)} net saved. Peak day: $peak."
+            }
+
+            if (lower.contains("summary") || lower.contains("digest") || lower.contains("overview")) {
+                val rate = String.format(Locale.ENGLISH, "%.1f%%", summary.savingsRatePercentage)
+                return "${namePrefix}here is your snapshot:\n• Today: ${dailySummary.totalExpenses.formatInr(true)} (${dailySummary.transactionCount} items)\n• This Week: ${weeklySummary.totalExpenses.formatInr(true)}\n• This Month: ${summary.totalExpenses.formatInr(true)} spent vs ${summary.totalIncome.formatInr(true)} income ($rate saved)"
+            }
+
+            // 3. Check for "last transaction" or "latest transaction"
+            if (lower.contains("last") || lower.contains("latest") || lower.contains("recent transaction")) {
+                val latest = allTx.maxByOrNull { it.timestamp }
+                return if (latest != null) {
+                    val dateStr = SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.ENGLISH).format(Date(latest.timestamp))
+                    "Your most recent transaction was ${latest.merchantName} for ${latest.amount.formatInr(true)} on $dateStr (${latest.categoryName})."
+                } else {
+                    "You don't have any transactions recorded yet."
+                }
+            }
+
+            // 4. Check for bank / accounts / balance inquiry
             if (lower.contains("bank") || lower.contains("account") || lower.contains("balance")) {
-                if (accounts.isEmpty()) {
-                    return "${nameGreeting}No linked bank accounts or cards are currently registered in your local ledger."
+                return if (accounts.isEmpty()) {
+                    "No bank accounts or cards are registered yet."
                 } else {
                     val acctLines = accounts.joinToString("\n") { "• ${it.bankName} (${it.accountName}): ${it.currentBalance.formatInr(true)}" }
-                    return "${nameGreeting}Here are your registered accounts and recorded ledger balances:\n$acctLines"
+                    "Here are your registered account balances:\n$acctLines"
                 }
             }
 
@@ -366,57 +421,57 @@ User Question: $query
                 lower.contains("spent") || lower.contains("expense") || lower.contains("outflow") -> {
                     val totalExpenses = summary.totalExpenses.formatInr(true)
                     val avgDaily = summary.averageDailySpend.formatInr(true)
-                    "${nameGreeting}You have spent $totalExpenses so far this month, averaging $avgDaily per day. Your projected month-end spend is ${summary.projectedMonthEndSpend.formatInr(true)}."
+                    "You've spent $totalExpenses so far this month, averaging $avgDaily/day. Projected month-end spend is ${summary.projectedMonthEndSpend.formatInr(true)}."
                 }
 
                 lower.contains("income") || lower.contains("earned") || lower.contains("salary") -> {
                     val totalIncome = summary.totalIncome.formatInr(true)
                     val savings = summary.netSavings.formatInr(true)
-                    "${nameGreeting}Your total income recorded this month is $totalIncome. Your current net savings is $savings (Savings rate: ${String.format(Locale.ENGLISH, "%.1f", summary.savingsRatePercentage)}%)."
+                    "Your recorded income this month is $totalIncome, with net savings of $savings (${String.format(Locale.ENGLISH, "%.1f", summary.savingsRatePercentage)}% savings rate)."
                 }
 
                 lower.contains("category") || lower.contains("top category") || lower.contains("where") -> {
                     if (summary.categoryBreakdown.isEmpty()) {
-                        "${nameGreeting}You don't have any categorised consumption expenses recorded yet."
+                        "No categorized expenses are recorded yet."
                     } else {
                         val top3 = summary.categoryBreakdown.take(3).joinToString("\n") {
                             "• ${it.categoryName}: ${it.amount.formatInr(true)} (${String.format(Locale.ENGLISH, "%.1f", it.percentageOfTotal)}%)"
                         }
-                        "${nameGreeting}Your top spending categories this month:\n$top3"
+                        "Your top spending categories this month:\n$top3"
                     }
                 }
 
                 lower.contains("subscription") || lower.contains("recurring") || lower.contains("bills") -> {
                     if (recurring.isEmpty()) {
-                        "${nameGreeting}No active recurring subscriptions or bills were found in your ledger."
+                        "No active recurring subscriptions or bills were found."
                     } else {
                         var total = Money.ZERO
                         val items = recurring.joinToString("\n") {
                             total += it.amount
                             "• ${it.title}: ${it.amount.formatInr(true)} (${it.cadence.lowercase()})"
                         }
-                        "${nameGreeting}Active recurring commitments:\n$items\n\nTotal commitment: ${total.formatInr(true)}"
+                        "Active recurring commitments:\n$items\n\nTotal: ${total.formatInr(true)}"
                     }
                 }
 
                 lower.contains("cut") || lower.contains("save") || lower.contains("recommend") || lower.contains("advice") -> {
                     val topCat = summary.categoryBreakdown.firstOrNull()
                     if (topCat != null) {
-                        "${nameGreeting}Based on your ledger, '${topCat.categoryName}' accounts for ${String.format(Locale.ENGLISH, "%.1f", topCat.percentageOfTotal)}% of your expenses (${topCat.amount.formatInr(true)}). Setting a monthly budget on this category could save you up to 15% next month."
+                        "${topCat.categoryName} is your largest expense at ${String.format(Locale.ENGLISH, "%.1f", topCat.percentageOfTotal)}% (${topCat.amount.formatInr(true)}). Trimming it by 15% would save about ${(topCat.amount * 0.15).formatInr(true)} next month."
                     } else {
-                        "${nameGreeting}Maintain your spending discipline! Track all incoming alerts and verify any flagged duplicate items in the Review Center."
+                        "Keep tracking your daily alerts and verify any flagged items in the Review Center to keep your ledger accurate."
                     }
                 }
 
                 else -> {
-                    "${nameGreeting}I am your Spendwell On-Device AI Advisor running locally. You can ask me:\n• 'How much did I spend this month?'\n• 'What was my last transaction?'\n• 'Did I spend at Country Delight?'\n• 'What are my top spending categories?'\n• 'List my recurring subscriptions'\n• 'How can I save more money?'\n\n(Tip: Switch to Gemma 2B mode for open-ended generative insights)."
+                    "This month you've spent ${summary.totalExpenses.formatInr(true)} against ${summary.totalIncome.formatInr(true)} income (${String.format(Locale.ENGLISH, "%.1f", summary.savingsRatePercentage)}% saved). Ask me about today, this week, any merchant, or general budgeting tips."
                 }
             }
         }
 
         // Direct Route: App Engine selected
         if (selectedEngineMode == "APP_ENGINE") {
-            return@withContext "[Spendwell App Engine]\n\n" + runDeterministicAppEngine()
+            return@withContext runDeterministicAppEngine()
         }
 
         val modelFile = modelDownloadManager.getModelFile()
@@ -424,11 +479,8 @@ User Question: $query
 
         // Direct Route: Gemma LLM selected but file missing
         if (selectedEngineMode == "GEMMA_LLM" && !isModelFileExisting) {
-            return@withContext "[Gemma 2B Mode: Model Not Downloaded]\n\n" +
-                "The Gemma 2B model weights have not been downloaded to this device yet.\n\n" +
-                "• Target file: ${modelFile.name}\n" +
-                "• Expected size: ~1.42 GB (CPU INT4 Quantized)\n\n" +
-                "Please download Gemma 2B in Settings > AI Engine or use the dropdown above to select 'Spendwell App Engine' for instant calculations."
+            return@withContext "Gemma 2B isn't downloaded yet (${modelFile.name}). Download it in Settings → AI Engine, or switch to Auto for instant on-device answers.\n\n" +
+                runDeterministicAppEngine()
         }
 
         // Attempt LLM execution
@@ -447,23 +499,13 @@ User Question: $query
                 )
                 val gemmaResponse = runGemmaInference(llm, prompt)
                 if (!gemmaResponse.isNullOrBlank()) {
-                    return@withContext "[Gemma 2B Local LLM]\n\n$gemmaResponse"
-                } else if (selectedEngineMode == "GEMMA_LLM") {
-                    return@withContext "[Gemma 2B Mode: Generation Warning]\n\n" +
-                        "The model initialized but returned an empty response (${lastInferenceErrorMessage ?: "Inference timed out"}).\n\n" +
-                        "Answer from Spendwell App Engine:\n\n" + runDeterministicAppEngine()
+                    return@withContext gemmaResponse.trim()
                 }
-            } else if (selectedEngineMode == "GEMMA_LLM") {
-                return@withContext "[Gemma 2B Mode: Initialization Warning]\n\n" +
-                    "Model binary found (${modelFile.length() / (1024 * 1024)} MB), but the local inference runtime could not be started:\n" +
-                    "${lastInitErrorMessage ?: "Memory allocation or native library error"}.\n\n" +
-                    "Answer from Spendwell App Engine:\n\n" + runDeterministicAppEngine()
             }
         }
 
         // Default / Auto Fallback
-        val tag = if (isModelFileExisting) "[Spendwell App Engine (Auto Fallback)]\n\n" else "[Spendwell App Engine]\n\n"
-        tag + runDeterministicAppEngine()
+        runDeterministicAppEngine()
     }
 
     // ---------------------------------------------------------

@@ -1,0 +1,1693 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spendwell — Apple HIG Redesign Preview</title>
+<style>
+  :root {
+    --bg-grouped: #F2F2F7;
+    --bg-card: #FFFFFF;
+    --bg-tertiary: #E5E5EA;
+    --bg-input: #EFEFF4;
+    --label-primary: #000000;
+    --label-secondary: #6E6E73;
+    --label-tertiary: #8E8E93;
+    --separator: rgba(60, 60, 67, 0.16);
+    --accent: #007AFF;
+    --accent-soft: rgba(0, 122, 255, 0.12);
+    --green: #248A3D;
+    --green-soft: rgba(36, 138, 61, 0.12);
+    --red: #D70015;
+    --red-soft: rgba(215, 0, 21, 0.12);
+    --orange: #C93400;
+    --purple: #8944AB;
+    --glass-bg: rgba(255, 255, 255, 0.78);
+    --glass-border: rgba(0, 0, 0, 0.08);
+    --sheet-bg: #F2F2F7;
+    --bubble-ai: #E9E9EB;
+    --bubble-ai-text: #000000;
+    --phone-bezel: #1D1D1F;
+    --page-bg: #E8E8ED;
+    --card-border: rgba(0, 0, 0, 0.04);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.02);
+    --shadow-glass: 0 8px 32px rgba(0,0,0,0.10);
+  }
+
+  [data-theme="dark"] {
+    --bg-grouped: #000000;
+    --bg-card: #1C1C1E;
+    --bg-tertiary: #2C2C2E;
+    --bg-input: #2C2C2E;
+    --label-primary: #FFFFFF;
+    --label-secondary: #98989F;
+    --label-tertiary: #636366;
+    --separator: rgba(84, 84, 88, 0.55);
+    --accent: #0A84FF;
+    --accent-soft: rgba(10, 132, 255, 0.18);
+    --green: #30D158;
+    --green-soft: rgba(48, 209, 88, 0.16);
+    --red: #FF453A;
+    --red-soft: rgba(255, 69, 58, 0.16);
+    --orange: #FF9F0A;
+    --purple: #BF5AF2;
+    --glass-bg: rgba(28, 28, 30, 0.78);
+    --glass-border: rgba(255, 255, 255, 0.12);
+    --sheet-bg: #1C1C1E;
+    --bubble-ai: #2C2C2E;
+    --bubble-ai-text: #FFFFFF;
+    --phone-bezel: #2C2C2E;
+    --page-bg: #0D0D0F;
+    --card-border: rgba(255, 255, 255, 0.07);
+    --shadow-sm: none;
+    --shadow-glass: 0 10px 36px rgba(0,0,0,0.45);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--page-bg);
+    color: var(--label-primary);
+    min-height: 100vh;
+    transition: background 0.25s ease, color 0.25s ease;
+    padding: 24px 20px 48px;
+  }
+
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Studio Top Bar */
+  .studio-bar {
+    max-width: 1280px;
+    margin: 0 auto 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 20px;
+    background: var(--bg-card);
+    border: 1px solid var(--card-border);
+    border-radius: 18px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .studio-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .app-icon-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(145deg, #0A84FF, #0051D5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: -0.5px;
+    box-shadow: 0 2px 8px rgba(0,122,255,0.28);
+  }
+
+  .studio-title h1 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+  }
+
+  .studio-title p {
+    font-size: 12px;
+    color: var(--label-secondary);
+  }
+
+  .studio-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .pill-btn {
+    border: 1px solid var(--separator);
+    background: var(--bg-grouped);
+    color: var(--label-primary);
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+  }
+
+  .pill-btn:hover {
+    opacity: 0.85;
+  }
+
+  .pill-btn.active {
+    background: var(--accent);
+    color: #FFFFFF;
+    border-color: transparent;
+  }
+
+  /* Main Stage Layout */
+  .stage {
+    max-width: 1280px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 400px 1fr;
+    gap: 36px;
+    align-items: start;
+  }
+
+  @media (max-width: 980px) {
+    .stage {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+  }
+
+  /* Phone Frame */
+  .phone-shell {
+    width: 393px;
+    height: 852px;
+    background: var(--bg-grouped);
+    border-radius: 50px;
+    border: 10px solid var(--phone-bezel);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.24);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: background 0.25s ease;
+  }
+
+  .dynamic-island {
+    position: absolute;
+    top: 11px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 34px;
+    background: #000000;
+    border-radius: 20px;
+    z-index: 50;
+  }
+
+  .status-bar {
+    height: 54px;
+    padding: 16px 28px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 15px;
+    font-weight: 600;
+    z-index: 40;
+    flex-shrink: 0;
+  }
+
+  .status-icons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  /* Scrollable Screen Content */
+  .screen-viewport {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 16px 104px;
+    scrollbar-width: none;
+  }
+  .screen-viewport::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-panel {
+    display: none;
+    animation: fadeUp 0.18s ease-out;
+  }
+  .tab-panel.active {
+    display: block;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* iOS Navigation Header */
+  .nav-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 2px 14px;
+  }
+
+  .large-title {
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.7px;
+    line-height: 1.15;
+  }
+
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .icon-circle-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: var(--bg-card);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    font-size: 18px;
+    font-weight: 500;
+    transition: transform 0.12s ease;
+  }
+
+  .icon-circle-btn:active {
+    transform: scale(0.92);
+  }
+
+  .icon-circle-btn.primary {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+
+  /* Segmented Control (iOS UISegmentedControl) */
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--bg-tertiary);
+    padding: 2px;
+    border-radius: 9px;
+    margin-bottom: 14px;
+  }
+
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--label-primary);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 6px 4px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  .seg-btn.active {
+    background: var(--bg-card);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }
+
+  /* Period Stepper */
+  .period-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    padding: 0 4px;
+  }
+
+  .period-label {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--label-primary);
+  }
+
+  .step-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: var(--bg-card);
+    color: var(--accent);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Grouped Cards */
+  .card {
+    background: var(--bg-card);
+    border-radius: 18px;
+    padding: 16px;
+    margin-bottom: 14px;
+    border: 1px solid var(--card-border);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .card-eyebrow {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--label-secondary);
+    margin-bottom: 4px;
+  }
+
+  .hero-amount {
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.8px;
+    line-height: 1.1;
+    margin-bottom: 12px;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 0.5px solid var(--separator);
+  }
+
+  .kpi-item .kpi-label {
+    font-size: 11px;
+    color: var(--label-secondary);
+    margin-bottom: 2px;
+  }
+
+  .kpi-item .kpi-val {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .val-green { color: var(--green); }
+  .val-red { color: var(--red); }
+  .val-blue { color: var(--accent); }
+
+  /* Section Header */
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 4px 8px;
+  }
+
+  .section-title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+
+  .section-link {
+    font-size: 15px;
+    color: var(--accent);
+    font-weight: 500;
+    cursor: pointer;
+    border: none;
+    background: none;
+  }
+
+  /* Digest Card (EOD / EOW / EOM) */
+  .digest-pills {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .digest-pill {
+    border: none;
+    background: var(--bg-grouped);
+    color: var(--label-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .digest-pill.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .digest-headline {
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    letter-spacing: -0.2px;
+  }
+
+  .digest-sub {
+    font-size: 14px;
+    color: var(--label-secondary);
+    line-height: 1.4;
+    margin-bottom: 12px;
+  }
+
+  .digest-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .digest-metric-box {
+    background: var(--bg-grouped);
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .digest-metric-box span {
+    display: block;
+    font-size: 11px;
+    color: var(--label-secondary);
+    margin-bottom: 2px;
+  }
+
+  .digest-metric-box strong {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  /* Grouped List Rows */
+  .list-group {
+    background: var(--bg-card);
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid var(--card-border);
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 14px;
+  }
+
+  .list-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    cursor: pointer;
+    position: relative;
+    transition: background 0.12s ease;
+  }
+
+  .list-row:hover {
+    background: var(--accent-soft);
+  }
+
+  .list-row + .list-row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 62px;
+    right: 0;
+    height: 0.5px;
+    background: var(--separator);
+  }
+
+  .row-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    flex-shrink: 0;
+  }
+
+  .row-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .row-title {
+    font-size: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .row-sub {
+    font-size: 13px;
+    color: var(--label-secondary);
+    margin-top: 1px;
+  }
+
+  .row-trailing {
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .row-amount {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .row-meta {
+    font-size: 11px;
+    color: var(--label-secondary);
+    margin-top: 2px;
+  }
+
+  /* Interactive Bar Chart */
+  .chart-bars {
+    height: 150px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 4px 4px;
+  }
+
+  .bar-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    justify-content: flex-end;
+    cursor: pointer;
+  }
+
+  .bar-track {
+    width: 100%;
+    max-width: 24px;
+    height: 110px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .bar-fill {
+    width: 100%;
+    border-radius: 6px 6px 3px 3px;
+    background: var(--accent-soft);
+    transition: height 0.3s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s ease;
+  }
+
+  .bar-col.selected .bar-fill,
+  .bar-col:hover .bar-fill {
+    background: var(--accent);
+  }
+
+  .bar-lbl {
+    font-size: 11px;
+    color: var(--label-secondary);
+    margin-top: 6px;
+    font-weight: 500;
+  }
+
+  .bar-col.selected .bar-lbl {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Category Bars */
+  .cat-item {
+    margin-bottom: 12px;
+  }
+  .cat-item:last-child {
+    margin-bottom: 0;
+  }
+  .cat-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    margin-bottom: 5px;
+  }
+  .cat-track {
+    height: 7px;
+    border-radius: 999px;
+    background: var(--bg-grouped);
+    overflow: hidden;
+  }
+  .cat-fill {
+    height: 100%;
+    border-radius: 999px;
+  }
+
+  /* Advisor Chat */
+  .advisor-status-pill {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+
+  .chat-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 410px;
+    padding-bottom: 12px;
+  }
+
+  .bubble {
+    max-width: 82%;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 15px;
+    line-height: 1.38;
+    white-space: pre-line;
+  }
+
+  .bubble.ai {
+    align-self: flex-start;
+    background: var(--bubble-ai);
+    color: var(--bubble-ai-text);
+    border-bottom-left-radius: 6px;
+  }
+
+  .bubble.user {
+    align-self: flex-end;
+    background: var(--accent);
+    color: #FFFFFF;
+    border-bottom-right-radius: 6px;
+  }
+
+  .chips-scroll {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 0 10px;
+    scrollbar-width: none;
+  }
+  .chips-scroll::-webkit-scrollbar { display: none; }
+
+  .prompt-chip {
+    flex-shrink: 0;
+    border: 1px solid var(--separator);
+    background: var(--bg-card);
+    color: var(--label-primary);
+    font-size: 13px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .chat-composer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg-card);
+    border: 1px solid var(--separator);
+    border-radius: 999px;
+    padding: 6px 6px 6px 16px;
+  }
+
+  .chat-composer input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--label-primary);
+    font-size: 15px;
+    outline: none;
+  }
+
+  .send-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Liquid Glass Floating Tab Bar (Functional Layer ONLY) */
+  .floating-tab-bar {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    right: 16px;
+    height: 64px;
+    background: var(--glass-bg);
+    backdrop-filter: blur(24px) saturate(1.5);
+    -webkit-backdrop-filter: blur(24px) saturate(1.5);
+    border: 1px solid var(--glass-border);
+    border-radius: 32px;
+    box-shadow: var(--shadow-glass);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 4px 8px;
+    z-index: 45;
+  }
+
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--label-secondary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 26px;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+
+  .tab-btn.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .tab-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Sheet Modal inside Phone */
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.38);
+    z-index: 60;
+    display: none;
+    align-items: flex-end;
+  }
+  .sheet-backdrop.open {
+    display: flex;
+  }
+  .sheet-panel {
+    width: 100%;
+    max-height: 82%;
+    background: var(--sheet-bg);
+    border-radius: 24px 24px 0 0;
+    padding: 10px 18px 28px;
+    overflow-y: auto;
+    animation: slideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes slideUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  .sheet-grabber {
+    width: 36px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--label-tertiary);
+    margin: 0 auto 14px;
+    opacity: 0.5;
+  }
+
+  /* Right Panel: Widgets & Spec Highlights */
+  .widgets-showcase {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .showcase-card {
+    background: var(--bg-card);
+    border: 1px solid var(--card-border);
+    border-radius: 24px;
+    padding: 22px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .showcase-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+  }
+
+  .showcase-head h2 {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+
+  .widgets-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    align-items: flex-start;
+  }
+
+  /* Apple WidgetKit-inspired Android Glance Widgets */
+  .widget {
+    background: var(--bg-card);
+    border: 1px solid var(--separator);
+    border-radius: 24px;
+    padding: 16px;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.08);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  [data-theme="dark"] .widget {
+    background: #1C1C1E;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+  }
+
+  .widget-small {
+    width: 170px;
+    height: 170px;
+  }
+
+  .widget-medium {
+    width: 356px;
+    height: 170px;
+  }
+
+  .widget-large {
+    width: 356px;
+    height: 356px;
+  }
+
+  .w-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .w-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 3px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    border: none;
+  }
+
+  .w-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--label-secondary);
+  }
+
+  .w-big {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.6px;
+  }
+
+  .w-sub {
+    font-size: 12px;
+    color: var(--label-secondary);
+  }
+
+  .acid-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--green);
+    background: var(--green-soft);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+
+  .checklist-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+  }
+
+  .check-item {
+    background: var(--bg-grouped);
+    padding: 12px 14px;
+    border-radius: 14px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .check-item strong {
+    display: block;
+    font-size: 14px;
+    margin-bottom: 3px;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Studio Control Bar -->
+  <div class="studio-bar">
+    <div class="studio-title">
+      <div class="app-icon-badge">S</div>
+      <div>
+        <h1>Spendwell — Apple HIG Redesign Preview</h1>
+        <p>Interactive mobile &amp; Glance widget prototype · Click tabs, periods, digest, chat &amp; widgets</p>
+      </div>
+    </div>
+    <div class="studio-controls">
+      <button class="pill-btn" id="themeToggle" onclick="toggleTheme()">🌙 Dark Mode</button>
+      <button class="pill-btn" onclick="openSheet('log')">＋ Log Expense</button>
+      <button class="pill-btn" onclick="openSheet('digest')">📊 EOD / EOW / EOM Digest</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <!-- Interactive iPhone / Android Compact Viewport -->
+    <div class="phone-shell">
+      <div class="dynamic-island"></div>
+      <div class="status-bar">
+        <span class="tnum">9:41</span>
+        <div class="status-icons">
+          <span>5G</span>
+          <span>100%</span>
+        </div>
+      </div>
+
+      <div class="screen-viewport">
+        <!-- TAB 1: SUMMARY -->
+        <div class="tab-panel active" id="tab-summary">
+          <div class="nav-header">
+            <h2 class="large-title">Summary</h2>
+            <div class="nav-actions">
+              <button class="icon-circle-btn" title="Hide balances" onclick="togglePrivacy()">
+                <span id="eyeIcon">👁</span>
+              </button>
+              <button class="icon-circle-btn primary" title="Log expense" onclick="openSheet('log')">＋</button>
+            </div>
+          </div>
+
+          <!-- Feature 1: Daily / Weekly / Monthly / Custom -->
+          <div class="segmented" id="summarySegmented">
+            <button class="seg-btn" onclick="setPeriod('DAY')">Day</button>
+            <button class="seg-btn" onclick="setPeriod('WEEK')">Week</button>
+            <button class="seg-btn active" onclick="setPeriod('MONTH')">Month</button>
+            <button class="seg-btn" onclick="setPeriod('CUSTOM')">Custom</button>
+          </div>
+
+          <div class="period-stepper">
+            <button class="step-btn" onclick="stepPeriod(-1)">‹</button>
+            <span class="period-label" id="periodLabel">November 2026</span>
+            <button class="step-btn" onclick="stepPeriod(1)">›</button>
+          </div>
+
+          <!-- Hero Financial Card -->
+          <div class="card">
+            <div class="card-eyebrow" id="heroEyebrow">Total Spent · This Month</div>
+            <div class="hero-amount tnum" id="heroSpent">₹28,450</div>
+            <div class="kpi-row">
+              <div class="kpi-item">
+                <div class="kpi-label">Income</div>
+                <div class="kpi-val val-green tnum" id="heroIncome">₹85,000</div>
+              </div>
+              <div class="kpi-item">
+                <div class="kpi-label">Net Saved</div>
+                <div class="kpi-val val-blue tnum" id="heroNet">₹56,550</div>
+              </div>
+              <div class="kpi-item">
+                <div class="kpi-label">Daily Avg</div>
+                <div class="kpi-val tnum" id="heroAvg">₹981</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Feature 4: End of Day / Week / Month Digest -->
+          <div class="card">
+            <div class="digest-pills">
+              <button class="digest-pill active" onclick="setDigest('EOD', this)">End of Day</button>
+              <button class="digest-pill" onclick="setDigest('EOW', this)">End of Week</button>
+              <button class="digest-pill" onclick="setDigest('EOM', this)">End of Month</button>
+            </div>
+            <div class="digest-headline" id="digestHeadline">Today’s wrap-up: ₹1,140 spent</div>
+            <div class="digest-sub" id="digestSub">14% below your 30-day daily average. Top category was Food &amp; Dining (₹680).</div>
+            <div class="digest-metrics">
+              <div class="digest-metric-box">
+                <span id="digestM1Label">Peak Window</span>
+                <strong id="digestM1Val">Evening (5–9 PM)</strong>
+              </div>
+              <div class="digest-metric-box">
+                <span id="digestM2Label">Transactions</span>
+                <strong id="digestM2Val" class="tnum">4 · 1 merged</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Activity -->
+          <div class="section-head">
+            <h3 class="section-title">Recent</h3>
+            <button class="section-link" onclick="switchTab('insights')">See Insights</button>
+          </div>
+
+          <div class="list-group" id="recentList"></div>
+        </div>
+
+        <!-- TAB 2: INSIGHTS -->
+        <div class="tab-panel" id="tab-insights">
+          <div class="nav-header">
+            <h2 class="large-title">Insights</h2>
+            <div class="nav-actions">
+              <span class="acid-badge">✓ ACID</span>
+            </div>
+          </div>
+
+          <div class="segmented" id="insightsSegmented">
+            <button class="seg-btn" onclick="setPeriod('DAY')">Day</button>
+            <button class="seg-btn" onclick="setPeriod('WEEK')">Week</button>
+            <button class="seg-btn active" onclick="setPeriod('MONTH')">Month</button>
+            <button class="seg-btn" onclick="setPeriod('CUSTOM')">Custom</button>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
+              <div>
+                <div class="card-eyebrow" id="chartCaption">Spending Trend</div>
+                <div style="font-size:22px;font-weight:700;" class="tnum" id="chartSelectedVal">₹28,450</div>
+              </div>
+              <span style="font-size:12px;color:var(--label-secondary);" id="chartSelectedLabel">Tap bar to inspect</span>
+            </div>
+            <div class="chart-bars" id="chartBars"></div>
+          </div>
+
+          <div class="section-head">
+            <h3 class="section-title">Categories</h3>
+            <span style="font-size:13px;color:var(--label-secondary);">Regex + Gemma</span>
+          </div>
+          <div class="card" id="categoryBreakdown"></div>
+
+          <div class="section-head">
+            <h3 class="section-title">Data Integrity</h3>
+          </div>
+          <div class="list-group">
+            <div class="list-row" onclick="openSheet('acid')">
+              <div class="row-icon" style="background:var(--green-soft);color:var(--green);">🛡</div>
+              <div class="row-body">
+                <div class="row-title">Deduplication &amp; ACID Ledger</div>
+                <div class="row-sub">142 signals · 18 duplicates merged · 0 conflicts</div>
+              </div>
+              <div class="row-trailing" style="color:var(--label-tertiary);">›</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: ADVISOR (Normal + Financial Data AI Chat) -->
+        <div class="tab-panel" id="tab-advisor">
+          <div class="nav-header">
+            <h2 class="large-title">Advisor</h2>
+            <span class="advisor-status-pill" id="aiModePill">On-Device · Ready</span>
+          </div>
+
+          <div class="chat-messages" id="chatMessages">
+            <div class="bubble ai">Hi! Ask me anything about your finances—like your weekly spend, top categories, or general money tips.</div>
+          </div>
+
+          <div class="chips-scroll">
+            <button class="prompt-chip" onclick="sendPreset('How much did I spend this week?')">Weekly spend</button>
+            <button class="prompt-chip" onclick="sendPreset('What is my top category?')">Top category</button>
+            <button class="prompt-chip" onclick="sendPreset('Explain the 50/30/20 rule')">50/30/20 rule</button>
+            <button class="prompt-chip" onclick="sendPreset('How much did I spend at Swiggy?')">Swiggy total</button>
+          </div>
+
+          <div class="chat-composer">
+            <input type="text" id="chatInput" placeholder="Ask about your finances or anything…" onkeydown="if(event.key==='Enter') sendChat()" />
+            <button class="send-btn" onclick="sendChat()">↑</button>
+          </div>
+        </div>
+
+        <!-- TAB 4: SETTINGS -->
+        <div class="tab-panel" id="tab-settings">
+          <div class="nav-header">
+            <h2 class="large-title">Settings</h2>
+          </div>
+
+          <div class="list-group">
+            <div class="list-row">
+              <div class="row-icon" style="background:var(--accent-soft);color:var(--accent);">🏦</div>
+              <div class="row-body">
+                <div class="row-title">Accounts &amp; Cards</div>
+                <div class="row-sub">HDFC ••4821, ICICI ••9014</div>
+              </div>
+              <div class="row-trailing" style="color:var(--label-tertiary);">›</div>
+            </div>
+            <div class="list-row">
+              <div class="row-icon" style="background:var(--green-soft);color:var(--green);">🔔</div>
+              <div class="row-body">
+                <div class="row-title">End-of-Period Summaries</div>
+                <div class="row-sub">Daily 9 PM · Weekly Sun · Monthly</div>
+              </div>
+              <div class="row-trailing" style="color:var(--green);font-size:13px;font-weight:600;">On</div>
+            </div>
+            <div class="list-row">
+              <div class="row-icon" style="background:rgba(137,68,171,0.14);color:var(--purple);">✨</div>
+              <div class="row-body">
+                <div class="row-title">On-Device AI Engine</div>
+                <div class="row-sub">Gemma 2B + Regex Classifier</div>
+              </div>
+              <div class="row-trailing" style="color:var(--label-tertiary);">Auto ›</div>
+            </div>
+            <div class="list-row">
+              <div class="row-icon" style="background:var(--red-soft);color:var(--red);">🔒</div>
+              <div class="row-body">
+                <div class="row-title">100% Offline Privacy</div>
+                <div class="row-sub">Zero cloud sync · Local Room SQLite</div>
+              </div>
+              <div class="row-trailing" style="color:var(--label-tertiary);">›</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Liquid Glass Floating Bottom Tab Bar -->
+      <nav class="floating-tab-bar" aria-label="Main navigation">
+        <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+          <span>Summary</span>
+        </button>
+        <button class="tab-btn" data-tab="insights" onclick="switchTab('insights')">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 13h3v7H5v-7zm5.5-6h3v13h-3V7zM16 3h3v17h-3V3z"/></svg>
+          <span>Insights</span>
+        </button>
+        <button class="tab-btn" data-tab="advisor" onclick="switchTab('advisor')">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.66 15l-1.2 4.3a.75.75 0 0 0 .92.92l4.3-1.2A10 10 0 1 0 12 2zm1 13h-2v-2h2v2zm0-4h-2V7h2v4z"/></svg>
+          <span>Advisor</span>
+        </button>
+        <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 8.5A3.5 3.5 0 1 0 15.5 12 3.5 3.5 0 0 0 12 8.5zm8.94 2.5l-1.7-.29a7.1 7.1 0 0 0-.6-1.45l1-1.4a.75.75 0 0 0-.08-.96l-1.4-1.4a.75.75 0 0 0-.96-.08l-1.4 1a7.1 7.1 0 0 0-1.45-.6l-.29-1.7A.75.75 0 0 0 13.3 2h-2.6a.75.75 0 0 0-.74.62l-.29 1.7a7.1 7.1 0 0 0-1.45.6l-1.4-1a.75.75 0 0 0-.96.08l-1.4 1.4a.75.75 0 0 0-.08.96l1 1.4a7.1 7.1 0 0 0-.6 1.45l-1.7.29a.75.75 0 0 0-.62.74v2.6a.75.75 0 0 0 .62.74l1.7.29a7.1 7.1 0 0 0 .6 1.45l-1 1.4a.75.75 0 0 0 .08.96l1.4 1.4a.75.75 0 0 0 .96.08l1.4-1a7.1 7.1 0 0 0 1.45.6l.29 1.7a.75.75 0 0 0 .74.62h2.6a.75.75 0 0 0 .74-.62l.29-1.7a7.1 7.1 0 0 0 1.45-.6l1.4 1a.75.75 0 0 0 .96-.08l1.4-1.4a.75.75 0 0 0 .08-.96l-1-1.4a7.1 7.1 0 0 0 .6-1.45l1.7-.29a.75.75 0 0 0 .62-.74v-2.6a.75.75 0 0 0-.62-.74z"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <!-- Modal Sheet -->
+      <div class="sheet-backdrop" id="sheetBackdrop" onclick="if(event.target===this) closeSheet()">
+        <div class="sheet-panel" id="sheetContent"></div>
+      </div>
+    </div>
+
+    <!-- Right Column: Apple-Style Android Glance Widgets + Spec Verification -->
+    <div class="widgets-showcase">
+      <div class="showcase-card">
+        <div class="showcase-head">
+          <div>
+            <h2>Home Screen Widgets (Android Glance)</h2>
+            <p style="font-size:13px;color:var(--label-secondary);margin-top:2px;">
+              Adaptive Light &amp; Dark surfaces · Tap period pill on any widget to cycle Today / Week / Month
+            </p>
+          </div>
+        </div>
+
+        <div class="widgets-grid">
+          <!-- Small 2x2 Widget -->
+          <div class="widget widget-small">
+            <div class="w-top">
+              <span class="w-title">Spendwell</span>
+              <button class="w-badge" onclick="cycleWidgetPeriod()" id="wSmallPeriod">Today</button>
+            </div>
+            <div>
+              <div class="w-big tnum" id="wSmallSpent">₹1,140</div>
+              <div class="w-sub tnum" id="wSmallSub">↓ 14% vs avg</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:600;">
+              <span class="val-green tnum" id="wSmallIn">+₹0</span>
+              <span class="val-red tnum" id="wSmallOut">−₹1,140</span>
+            </div>
+          </div>
+
+          <!-- Medium 4x2 Widget -->
+          <div class="widget widget-medium">
+            <div class="w-top">
+              <span class="w-title">Spendwell · Period Summary</span>
+              <button class="w-badge" onclick="cycleWidgetPeriod()" id="wMedPeriod">This Week</button>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+              <div>
+                <div class="w-big tnum" id="wMedSpent">₹6,820</div>
+                <div class="w-sub" id="wMedSub">Top: Food &amp; Dining (₹2,940)</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:12px;font-weight:600;" class="val-green tnum" id="wMedIn">In: ₹18,500</div>
+                <div style="font-size:12px;font-weight:600;margin-top:2px;" class="val-blue tnum" id="wMedNet">Saved: ₹11,680</div>
+              </div>
+            </div>
+            <div style="height:6px;background:var(--bg-grouped);border-radius:999px;overflow:hidden;display:flex;">
+              <div style="width:43%;background:var(--accent);"></div>
+              <div style="width:24%;background:var(--green);"></div>
+              <div style="width:18%;background:var(--orange);"></div>
+            </div>
+          </div>
+
+          <!-- Large 4x4 Widget -->
+          <div class="widget widget-large">
+            <div class="w-top">
+              <span class="w-title">Spendwell · Monthly Digest</span>
+              <button class="w-badge" onclick="cycleWidgetPeriod()" id="wLargePeriod">Month</button>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin:8px 0 4px;">
+              <div class="w-big tnum" id="wLargeSpent">₹28,450</div>
+              <span class="val-green tnum" style="font-size:13px;font-weight:600;">66.5% saved</span>
+            </div>
+            <div class="w-sub" style="margin-bottom:10px;">Net +₹56,550 · 38 transactions · 0 unreviewed</div>
+            <div style="border-top:0.5px solid var(--separator);padding-top:10px;display:flex;flex-direction:column;gap:8px;flex:1;justify-content:center;">
+              <div style="display:flex;justify-content:space-between;font-size:13px;">
+                <span>🍽 Swiggy</span><strong class="tnum">−₹420</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:13px;">
+                <span>🚗 Uber India</span><strong class="tnum">−₹260</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:13px;">
+                <span>🛒 Blinkit</span><strong class="tnum">−₹460</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:13px;">
+                <span>💼 Salary Credit</span><strong class="val-green tnum">+₹85,000</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Redesign Checklist -->
+      <div class="showcase-card">
+        <div class="showcase-head">
+          <h2>Key Changes Ready for Your Sign-Off</h2>
+          <span class="acid-badge">Apple HIG Grounded</span>
+        </div>
+        <div class="checklist-grid">
+          <div class="check-item">
+            <strong>1. Zero Prototype Clutter</strong>
+            Removed duplicate headers, fake Transfer/Top Up/Pay Bills buttons, and raw `[Spendwell App Engine]` tags.
+          </div>
+          <div class="check-item">
+            <strong>2. Day / Week / Month / Custom</strong>
+            Unified segmented control + period stepper across Summary, Insights, and adaptive Glance widgets.
+          </div>
+          <div class="check-item">
+            <strong>3. EOD / EOW / EOM Digests</strong>
+            Glanceable wrap-up card + full Period Digest sheet comparing pace, top categories, and savings rate.
+          </div>
+          <div class="check-item">
+            <strong>4. Normal + Data AI Chat</strong>
+            Natural conversation (e.g. 50/30/20 rule) alongside live Room ledger lookups—no rigid error menus.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const PERIOD_DATA = {
+    DAY: {
+      eyebrow: "Total Spent · Today",
+      label: "Today, 29 Nov",
+      spent: 1140,
+      income: 0,
+      net: -1140,
+      avg: 1140,
+      bars: [
+        { l: "6a", v: 0 }, { l: "9a", v: 180 }, { l: "12p", v: 280 },
+        { l: "3p", v: 0 }, { l: "6p", v: 420 }, { l: "9p", v: 260 }
+      ]
+    },
+    WEEK: {
+      eyebrow: "Total Spent · This Week",
+      label: "23 – 29 Nov",
+      spent: 6820,
+      income: 18500,
+      net: 11680,
+      avg: 974,
+      bars: [
+        { l: "Mon", v: 820 }, { l: "Tue", v: 640 }, { l: "Wed", v: 1120 },
+        { l: "Thu", v: 540 }, { l: "Fri", v: 1490 }, { l: "Sat", v: 1070 }, { l: "Sun", v: 1140 }
+      ]
+    },
+    MONTH: {
+      eyebrow: "Total Spent · This Month",
+      label: "November 2026",
+      spent: 28450,
+      income: 85000,
+      net: 56550,
+      avg: 981,
+      bars: [
+        { l: "W1", v: 7400 }, { l: "W2", v: 6890 }, { l: "W3", v: 7340 }, { l: "W4", v: 6820 }
+      ]
+    },
+    CUSTOM: {
+      eyebrow: "Total Spent · Custom Range",
+      label: "01 Nov – 29 Nov",
+      spent: 28450,
+      income: 85000,
+      net: 56550,
+      avg: 981,
+      bars: [
+        { l: "01–07", v: 7400 }, { l: "08–14", v: 6890 }, { l: "15–21", v: 7340 }, { l: "22–29", v: 6820 }
+      ]
+    }
+  };
+
+  const TRANSACTIONS = [
+    { id: "1", merchant: "Swiggy", cat: "Food & Dining", icon: "🍽", color: "#C93400", bg: "rgba(201,52,0,0.12)", amount: 420, type: "DEBIT", time: "7:42 PM", source: "SMS + Push (Merged)" },
+    { id: "2", merchant: "Uber India", cat: "Transport", icon: "🚗", color: "#007AFF", bg: "rgba(0,122,255,0.12)", amount: 260, type: "DEBIT", time: "5:15 PM", source: "SMS • HDFC ••4821" },
+    { id: "3", merchant: "Blinkit", cat: "Groceries", icon: "🛒", color: "#248A3D", bg: "rgba(36,138,61,0.12)", amount: 460, type: "DEBIT", time: "12:10 PM", source: "SMS • ICICI ••9014" },
+    { id: "4", merchant: "Acme Corp Payroll", cat: "Income", icon: "💼", color: "#248A3D", bg: "rgba(36,138,61,0.12)", amount: 85000, type: "CREDIT", time: "Nov 01", source: "Email + SMS (Merged)" }
+  ];
+
+  const CATEGORIES = [
+    { name: "Food & Dining", amount: 9840, pct: 34.6, color: "#FF9F0A" },
+    { name: "Groceries", amount: 6420, pct: 22.6, color: "#30D158" },
+    { name: "Transport", amount: 5110, pct: 18.0, color: "#0A84FF" },
+    { name: "Utilities & Bills", amount: 4280, pct: 15.0, color: "#BF5AF2" },
+    { name: "Other", amount: 2800, pct: 9.8, color: "#8E8E93" }
+  ];
+
+  let currentPeriod = "MONTH";
+  let isPrivate = false;
+  let widgetIdx = 0;
+
+  function fmt(n) {
+    if (isPrivate) return "••••";
+    const abs = Math.abs(n).toLocaleString("en-IN");
+    return (n < 0 ? "−₹" : "₹") + abs;
+  }
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    const isDark = html.getAttribute("data-theme") === "dark";
+    html.setAttribute("data-theme", isDark ? "light" : "dark");
+    document.getElementById("themeToggle").textContent = isDark ? "🌙 Dark Mode" : "☀️ Light Mode";
+  }
+
+  function togglePrivacy() {
+    isPrivate = !isPrivate;
+    document.getElementById("eyeIcon").textContent = isPrivate ? "🙈" : "👁";
+    renderPeriod();
+    renderRecent();
+    renderCategories();
+  }
+
+  function switchTab(tab) {
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+    document.getElementById("tab-" + tab).classList.add("active");
+    document.querySelectorAll(".tab-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.tab === tab);
+    });
+  }
+
+  function setPeriod(period) {
+    currentPeriod = period;
+    document.querySelectorAll(".segmented").forEach(seg => {
+      const btns = seg.querySelectorAll(".seg-btn");
+      ["DAY", "WEEK", "MONTH", "CUSTOM"].forEach((k, i) => {
+        btns[i].classList.toggle("active", k === period);
+      });
+    });
+    if (period === "CUSTOM") openSheet("custom");
+    renderPeriod();
+  }
+
+  function stepPeriod(dir) {
+    const order = ["DAY", "WEEK", "MONTH", "CUSTOM"];
+    const idx = (order.indexOf(currentPeriod) + dir + order.length) % order.length;
+    setPeriod(order[idx]);
+  }
+
+  function renderPeriod() {
+    const d = PERIOD_DATA[currentPeriod];
+    document.getElementById("heroEyebrow").textContent = d.eyebrow;
+    document.getElementById("periodLabel").textContent = d.label;
+    document.getElementById("heroSpent").textContent = fmt(d.spent);
+    document.getElementById("heroIncome").textContent = fmt(d.income);
+    const netEl = document.getElementById("heroNet");
+    netEl.textContent = fmt(d.net);
+    netEl.className = "kpi-val tnum " + (d.net >= 0 ? "val-blue" : "val-red");
+    document.getElementById("heroAvg").textContent = fmt(d.avg);
+
+    // Chart
+    const barsEl = document.getElementById("chartBars");
+    const maxVal = Math.max(...d.bars.map(b => b.v), 1);
+    document.getElementById("chartSelectedVal").textContent = fmt(d.spent);
+    document.getElementById("chartSelectedLabel").textContent = d.label;
+
+    barsEl.innerHTML = d.bars.map((b, i) => {
+      const h = Math.max(8, Math.round((b.v / maxVal) * 100));
+      return `
+        <div class="bar-col ${i === d.bars.length - 1 ? "selected" : ""}" onclick="selectBar(this, ${b.v}, '${b.l}')">
+          <div class="bar-track"><div class="bar-fill" style="height:${h}%"></div></div>
+          <span class="bar-lbl">${b.l}</span>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function selectBar(el, val, lbl) {
+    document.querySelectorAll(".bar-col").forEach(c => c.classList.remove("selected"));
+    el.classList.add("selected");
+    document.getElementById("chartSelectedVal").textContent = fmt(val);
+    document.getElementById("chartSelectedLabel").textContent = lbl;
+  }
+
+  function setDigest(kind, btn) {
+    document.querySelectorAll(".digest-pill").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    if (kind === "EOD") {
+      document.getElementById("digestHeadline").textContent = "Today’s wrap-up: ₹1,140 spent";
+      document.getElementById("digestSub").textContent = "14% below your 30-day daily average. Top category was Food & Dining (₹680).";
+      document.getElementById("digestM1Label").textContent = "Peak Window";
+      document.getElementById("digestM1Val").textContent = "Evening (5–9 PM)";
+      document.getElementById("digestM2Label").textContent = "Transactions";
+      document.getElementById("digestM2Val").textContent = "4 · 1 merged";
+    } else if (kind === "EOW") {
+      document.getElementById("digestHeadline").textContent = "Weekly wrap-up: ₹6,820 spent";
+      document.getElementById("digestSub").textContent = "Down 7% vs last week. Weekend spend was ₹2,210 (32% of week).";
+      document.getElementById("digestM1Label").textContent = "Peak Day";
+      document.getElementById("digestM1Val").textContent = "Friday (₹1,490)";
+      document.getElementById("digestM2Label").textContent = "Net Saved";
+      document.getElementById("digestM2Val").textContent = "₹11,680";
+    } else {
+      document.getElementById("digestHeadline").textContent = "Month-end pace: 66.5% saved";
+      document.getElementById("digestSub").textContent = "₹28,450 spent against ₹85,000 income. On track to save ₹54,000+.";
+      document.getElementById("digestM1Label").textContent = "Top Category";
+      document.getElementById("digestM1Val").textContent = "Food (34.6%)";
+      document.getElementById("digestM2Label").textContent = "Savings Rate";
+      document.getElementById("digestM2Val").textContent = "66.5%";
+    }
+  }
+
+  function renderRecent() {
+    document.getElementById("recentList").innerHTML = TRANSACTIONS.map(t => `
+      <div class="list-row" onclick="openTx('${t.id}')">
+        <div class="row-icon" style="background:${t.bg};color:${t.color};">${t.icon}</div>
+        <div class="row-body">
+          <div class="row-title">${t.merchant}</div>
+          <div class="row-sub">${t.cat} · ${t.time}</div>
+        </div>
+        <div class="row-trailing">
+          <div class="row-amount tnum ${t.type === "CREDIT" ? "val-green" : ""}">${t.type === "CREDIT" ? "+" : "−"}${fmt(t.amount)}</div>
+          <div class="row-meta">${t.source.split(" ")[0]}</div>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function renderCategories() {
+    document.getElementById("categoryBreakdown").innerHTML = CATEGORIES.map(c => `
+      <div class="cat-item">
+        <div class="cat-top">
+          <span>${c.name}</span>
+          <span class="tnum"><strong>${fmt(c.amount)}</strong> <span style="color:var(--label-secondary);">(${c.pct}%)</span></span>
+        </div>
+        <div class="cat-track"><div class="cat-fill" style="width:${c.pct}%;background:${c.color};"></div></div>
+      </div>
+    `).join("");
+  }
+
+  function sendPreset(text) {
+    document.getElementById("chatInput").value = text;
+    sendChat();
+  }
+
+  function sendChat() {
+    const input = document.getElementById("chatInput");
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = "";
+
+    const box = document.getElementById("chatMessages");
+    box.innerHTML += `<div class="bubble user">${escapeHtml(q)}</div>`;
+
+    const lower = q.toLowerCase();
+    let reply = "";
+    if (lower.includes("swiggy")) {
+      reply = "You spent ₹420 at Swiggy today (7:42 PM, Food & Dining), and ₹3,840 across 9 orders this month.";
+    } else if (lower.includes("week")) {
+      reply = "This week (23–29 Nov) you’ve spent ₹6,820 across 14 transactions—7% less than last week. Your highest day was Friday (₹1,490).";
+    } else if (lower.includes("top") || lower.includes("category")) {
+      reply = "Your top category this month is Food & Dining at ₹9,840 (34.6% of total spend), followed by Groceries at ₹6,420.";
+    } else if (lower.includes("50/30/20")) {
+      reply = "The 50/30/20 rule allocates 50% of after-tax income to needs, 30% to wants, and 20% to savings. With ₹85,000 income this month, you’re currently saving 66.5%—well ahead of the 20% benchmark.";
+    } else if (lower.includes("hi") || lower.includes("hello") || lower.includes("hey")) {
+      reply = "Hey! I’m ready to help—ask me about your daily, weekly, or monthly spending, specific merchants, or general budgeting questions.";
+    } else {
+      reply = "This month you’ve spent ₹28,450 against ₹85,000 income, leaving ₹56,550 in net savings (66.5%). Want a breakdown by day, week, or category?";
+    }
+
+    setTimeout(() => {
+      box.innerHTML += `<div class="bubble ai">${escapeHtml(reply)}</div>`;
+      box.scrollTop = box.scrollHeight;
+    }, 180);
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function cycleWidgetPeriod() {
+    const states = [
+      { name: "Today", spent: "₹1,140", sub: "↓ 14% vs avg", inAmt: "+₹0", outAmt: "−₹1,140" },
+      { name: "This Week", spent: "₹6,820", sub: "Top: Food (₹2,940)", inAmt: "+₹18,500", outAmt: "−₹6,820" },
+      { name: "Month", spent: "₹28,450", sub: "66.5% saved", inAmt: "+₹85,000", outAmt: "−₹28,450" }
+    ];
+    widgetIdx = (widgetIdx + 1) % states.length;
+    const s = states[widgetIdx];
+    document.getElementById("wSmallPeriod").textContent = s.name;
+    document.getElementById("wSmallSpent").textContent = s.spent;
+    document.getElementById("wSmallSub").textContent = s.sub;
+    document.getElementById("wSmallIn").textContent = s.inAmt;
+    document.getElementById("wSmallOut").textContent = s.outAmt;
+
+    document.getElementById("wMedPeriod").textContent = s.name;
+    document.getElementById("wMedSpent").textContent = s.spent;
+  }
+
+  function openTx(id) {
+    const t = TRANSACTIONS.find(x => x.id === id);
+    if (!t) return;
+    document.getElementById("sheetContent").innerHTML = `
+      <div class="sheet-grabber"></div>
+      <div style="text-align:center;padding:8px 0 18px;">
+        <div style="font-size:36px;margin-bottom:6px;">${t.icon}</div>
+        <div style="font-size:20px;font-weight:700;">${t.merchant}</div>
+        <div style="font-size:30px;font-weight:700;margin-top:4px;" class="tnum">${t.type === "CREDIT" ? "+" : "−"}${fmt(t.amount)}</div>
+      </div>
+      <div class="list-group">
+        <div class="list-row"><div class="row-body"><div class="row-title">Category</div></div><div class="row-trailing">${t.cat}</div></div>
+        <div class="list-row"><div class="row-body"><div class="row-title">Source &amp; Deduplication</div></div><div class="row-trailing val-green">${t.source}</div></div>
+        <div class="list-row"><div class="row-body"><div class="row-title">Ledger Integrity</div></div><div class="row-trailing">ACID Committed ✓</div></div>
+      </div>
+    `;
+    document.getElementById("sheetBackdrop").classList.add("open");
+  }
+
+  function openSheet(kind) {
+    const el = document.getElementById("sheetContent");
+    if (kind === "log") {
+      el.innerHTML = `
+        <div class="sheet-grabber"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <button class="section-link" onclick="closeSheet()">Cancel</button>
+          <strong style="font-size:17px;">Log Transaction</strong>
+          <button class="section-link" style="font-weight:600;" onclick="addMockTx()">Save</button>
+        </div>
+        <div class="list-group">
+          <div class="list-row"><input id="newMerchant" placeholder="Merchant (e.g. Starbucks)" style="width:100%;border:none;background:none;font-size:16px;color:var(--label-primary);outline:none;"></div>
+          <div class="list-row"><input id="newAmount" type="number" placeholder="Amount (₹)" style="width:100%;border:none;background:none;font-size:16px;color:var(--label-primary);outline:none;"></div>
+        </div>
+      `;
+    } else if (kind === "digest") {
+      el.innerHTML = `
+        <div class="sheet-grabber"></div>
+        <h3 style="font-size:20px;font-weight:700;margin-bottom:12px;">Period Summaries</h3>
+        <div class="card">
+          <div class="card-eyebrow">End of Day · 29 Nov</div>
+          <div class="digest-headline">₹1,140 spent across 4 items</div>
+          <div class="digest-sub">14% below your 30-day average. 1 duplicate SMS merged automatically.</div>
+        </div>
+        <div class="card">
+          <div class="card-eyebrow">End of Week · 23–29 Nov</div>
+          <div class="digest-headline">₹6,820 spent · ₹11,680 saved</div>
+          <div class="digest-sub">7% lower than last week. Peak spending was Friday (₹1,490).</div>
+        </div>
+        <div class="card">
+          <div class="card-eyebrow">End of Month · Nov 2026</div>
+          <div class="digest-headline">66.5% Savings Rate</div>
+          <div class="digest-sub">₹28,450 expenses vs ₹85,000 income. Top category: Food &amp; Dining.</div>
+        </div>
+      `;
+    } else if (kind === "custom") {
+      el.innerHTML = `
+        <div class="sheet-grabber"></div>
+        <h3 style="font-size:20px;font-weight:700;margin-bottom:12px;">Custom Date Range</h3>
+        <div class="list-group">
+          <div class="list-row" onclick="applyCustom('Last 7 Days')"><div class="row-body"><div class="row-title">Last 7 Days</div></div></div>
+          <div class="list-row" onclick="applyCustom('Last 14 Days')"><div class="row-body"><div class="row-title">Last 14 Days</div></div></div>
+          <div class="list-row" onclick="applyCustom('01 Nov – 29 Nov')"><div class="row-body"><div class="row-title">01 Nov – 29 Nov</div></div></div>
+        </div>
+      `;
+    } else {
+      el.innerHTML = `
+        <div class="sheet-grabber"></div>
+        <h3 style="font-size:20px;font-weight:700;margin-bottom:10px;">ACID &amp; Deduplication</h3>
+        <p style="font-size:14px;color:var(--label-secondary);line-height:1.5;margin-bottom:14px;">
+          Every SMS and notification signal is processed inside an atomic Room database transaction: transaction insert, source hash, merchant rule, and account balance update commit or roll back together.
+        </p>
+        <button class="pill-btn active" style="width:100%;justify-content:center;padding:12px;" onclick="closeSheet()">Done</button>
+      `;
+    }
+    document.getElementById("sheetBackdrop").classList.add("open");
+  }
+
+  function applyCustom(lbl) {
+    PERIOD_DATA.CUSTOM.label = lbl;
+    renderPeriod();
+    closeSheet();
+  }
+
+  function addMockTx() {
+    const m = document.getElementById("newMerchant").value.trim() || "Coffee Shop";
+    const a = parseInt(document.getElementById("newAmount").value, 10) || 250;
+    TRANSACTIONS.unshift({
+      id: String(Date.now()),
+      merchant: m,
+      cat: "Food & Dining",
+      icon: "☕",
+      color: "#C93400",
+      bg: "rgba(201,52,0,0.12)",
+      amount: a,
+      type: "DEBIT",
+      time: "Just now",
+      source: "Manual · ACID"
+    });
+    PERIOD_DATA.DAY.spent += a;
+    PERIOD_DATA.WEEK.spent += a;
+    PERIOD_DATA.MONTH.spent += a;
+    renderPeriod();
+    renderRecent();
+    closeSheet();
+  }
+
+  function closeSheet() {
+    document.getElementById("sheetBackdrop").classList.remove("open");
+  }
+
+  renderPeriod();
+  renderRecent();
+  renderCategories();
+</script>
+</body>
+</html>

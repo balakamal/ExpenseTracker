@@ -1,5 +1,6 @@
 package com.innovatex.spendwell.transactionengine.stages
 
+import androidx.room.withTransaction
 import com.innovatex.spendwell.database.SpendwellDatabase
 import com.innovatex.spendwell.database.entity.AccountEntity
 import com.innovatex.spendwell.database.entity.DuplicateCandidateEntity
@@ -256,7 +257,7 @@ object Stage12LedgerPersistence {
         lifecycleResolution: LifecycleResolution,
         categoryId: String,
         confidence: Float
-    ): EngineResult {
+    ): EngineResult = db.withTransaction {
         // Multi-channel 15-minute idempotency hash
         // Allows identical purchases reported via SMS and Push notification to match
         val bucket15Min = info.timestamp / (15 * 60 * 1000L)
@@ -268,13 +269,13 @@ object Stage12LedgerPersistence {
             val canonicalTxId = existingSourceEvent.canonicalTransactionId
             val existingTx = canonicalTxId?.let { db.transactionDao().getTransactionById(it) }
             if (existingTx != null) {
-                return EngineResult.Success(
+                return@withTransaction EngineResult.Success(
                     transaction = existingTx.toDomainMinimal(),
                     isNewTransaction = false,
                     isDuplicateMerged = true
                 )
             }
-            return EngineResult.Dropped(
+            return@withTransaction EngineResult.Dropped(
                 dropReason = com.innovatex.spendwell.transactionengine.model.DropReason.SPAM_OR_PROMOTIONAL,
                 message = "Exact signal payload was previously ingested and verified"
             )
@@ -293,7 +294,7 @@ object Stage12LedgerPersistence {
                 hashSignature = hash
             )
             db.transactionSourceEventDao().insert(sourceEvent)
-            return EngineResult.Success(
+            return@withTransaction EngineResult.Success(
                 transaction = existingTx.toDomainMinimal(),
                 isNewTransaction = false,
                 isDuplicateMerged = true
@@ -424,14 +425,14 @@ object Stage12LedgerPersistence {
                 )
             )
 
-            return EngineResult.FlaggedForReview(
+            return@withTransaction EngineResult.FlaggedForReview(
                 transaction = txEntity.toDomainMinimal(),
                 duplicateCandidateId = candidateId,
                 reason = "Similar amount and timestamp to recent transaction"
             )
         }
 
-        return EngineResult.Success(
+        EngineResult.Success(
             transaction = txEntity.toDomainMinimal(),
             isNewTransaction = true,
             linkedRefundToOriginalId = originalTxId

@@ -20,27 +20,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -54,13 +45,18 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -72,35 +68,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.innovatex.spendwell.analytics.TimeGranularity
 import com.innovatex.spendwell.common.Money
-import com.innovatex.spendwell.designsystem.components.SpendwellCard
-import com.innovatex.spendwell.designsystem.components.SpendwellCardContainer
 import com.innovatex.spendwell.designsystem.components.SpendwellEmptyState
 import com.innovatex.spendwell.designsystem.components.SpendwellLoadingState
 import com.innovatex.spendwell.designsystem.components.SpendwellPrimaryButton
-import com.innovatex.spendwell.designsystem.components.SpendwellTopAppBar
 import com.innovatex.spendwell.designsystem.theme.CardSurfaceWhite
 import com.innovatex.spendwell.designsystem.theme.CrimsonTertiary
 import com.innovatex.spendwell.designsystem.theme.EmeraldSecondary
 import com.innovatex.spendwell.designsystem.theme.PillShape
 import com.innovatex.spendwell.designsystem.theme.SquircleCardShape
-import com.innovatex.spendwell.designsystem.theme.SurfaceContainer
-import com.innovatex.spendwell.designsystem.theme.SurfaceContainerHigh
-import com.innovatex.spendwell.designsystem.theme.SurfaceContainerLow
-import com.innovatex.spendwell.domain.model.Account
+import com.innovatex.spendwell.designsystem.theme.tabularNums
 import com.innovatex.spendwell.domain.model.Transaction
 import com.innovatex.spendwell.domain.model.TransactionType
 import com.innovatex.spendwell.features.transactions.LogExpenseSheet
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private enum class DigestTab(val label: String) {
+    EOD("End of Day"),
+    EOW("End of Week"),
+    EOM("End of Month")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
@@ -115,12 +114,15 @@ fun DashboardScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     var showLogExpenseSheet by remember { mutableStateOf(false) }
+    var showCustomDatePicker by remember { mutableStateOf(false) }
+    var showFullDigestSheet by remember { mutableStateOf(false) }
+    var selectedDigestTab by remember { mutableStateOf(DigestTab.EOD) }
 
     val context = LocalContext.current
     var hasSmsPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
         )
     }
 
@@ -140,13 +142,12 @@ fun DashboardScreen(
         val granted = (results[Manifest.permission.READ_SMS] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) &&
             (results[Manifest.permission.RECEIVE_SMS] == true ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED)
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED)
         hasSmsPermission = granted
         if (granted) {
-            Toast.makeText(context, "Permissions granted! Reading SMS history...", Toast.LENGTH_SHORT).show()
             viewModel.importSmsHistory(
                 onComplete = { result ->
-                    Toast.makeText(context, "Ledger synchronized! ${result.imported} transactions imported.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "${result.imported} transactions synced", Toast.LENGTH_SHORT).show()
                 },
                 onError = { err ->
                     Toast.makeText(context, err, Toast.LENGTH_LONG).show()
@@ -163,16 +164,11 @@ fun DashboardScreen(
 
     fun triggerSmsSync() {
         if (!hasSmsPermission) {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.READ_SMS,
-                    Manifest.permission.RECEIVE_SMS
-                )
-            )
+            permissionLauncher.launch(requiredPermissions)
         } else {
             viewModel.importSmsHistory(
                 onComplete = { result ->
-                    Toast.makeText(context, "Sync complete! ${result.imported} new transactions added.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "${result.imported} transactions synced", Toast.LENGTH_SHORT).show()
                 },
                 onError = { err ->
                     Toast.makeText(context, err, Toast.LENGTH_LONG).show()
@@ -195,20 +191,21 @@ fun DashboardScreen(
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            SpendwellCard(
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                backgroundColor = MaterialTheme.colorScheme.errorContainer
+                shape = SquircleCardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
             ) {
-                Column {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(
-                        text = "Dashboard Notice",
+                        text = "Unable to Load Summary",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = state.error ?: "Unable to load dashboard data.",
+                        text = state.error ?: "Please try again.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )
@@ -218,409 +215,429 @@ fun DashboardScreen(
         return
     }
 
-    Scaffold(
-        topBar = {
-            SpendwellTopAppBar(
-                title = "Spendwell",
-                subtitle = "Overview",
-                isPrivate = !state.isBalanceObfuscated,
-                userName = state.userName,
-                onTogglePrivacy = { viewModel.toggleBalanceObfuscation() },
-                onSearchClick = onNavigateToTransactions,
-                onProfileClick = onNavigateToSettings
+    if (showCustomDatePicker) {
+        val dateRangeState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = state.selectedCustomRange.first,
+            initialSelectedEndDateMillis = state.selectedCustomRange.second
+        )
+        DatePickerDialog(
+            onDismissRequest = { showCustomDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val s = dateRangeState.selectedStartDateMillis
+                        val e = dateRangeState.selectedEndDateMillis
+                        if (s != null && e != null) {
+                            viewModel.setCustomRange(s, e)
+                        }
+                        showCustomDatePicker = false
+                    }
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DateRangePicker(state = dateRangeState, modifier = Modifier.weight(1f))
+        }
+    }
+
+    if (showFullDigestSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showFullDigestSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.background
+        ) {
+            PeriodDigestSheetContent(
+                state = state,
+                onClose = { showFullDigestSheet = false }
             )
         }
-    ) { padding ->
-        LazyColumn(
-            modifier = modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            // 1. Personalized Greeting Section (Reference Design Header)
-            item {
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. Apple-Style Large Title Header (Single Clean Header, Zero Redundancy)
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Summary",
+                    style = MaterialTheme.typography.displayMedium.copy(fontSize = 34.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    letterSpacing = (-0.7).sp
+                )
+
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Hello,",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Normal
-                        )
-                        val displayName = if (state.userName.isNotBlank()) state.userName else "There"
-                        Text(
-                            text = displayName,
-                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            letterSpacing = (-0.5).sp
-                        )
-                    }
+                    HeaderCircleAction(
+                        icon = if (state.isBalanceObfuscated) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (state.isBalanceObfuscated) "Show amounts" else "Hide amounts",
+                        onClick = { viewModel.toggleBalanceObfuscation() }
+                    )
 
-                    // Notification bell with pending review badge
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(SurfaceContainerLow)
-                            .clickable { onNavigateToReviewCenter() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsNone,
-                            contentDescription = "Notifications",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
+                    HeaderCircleAction(
+                        icon = Icons.Default.Sync,
+                        contentDescription = "Sync SMS",
+                        isLoading = state.isImporting,
+                        onClick = { triggerSmsSync() }
+                    )
+
+                    Box {
+                        HeaderCircleAction(
+                            icon = Icons.Default.NotificationsNone,
+                            contentDescription = "Review Center",
+                            onClick = onNavigateToReviewCenter
                         )
                         if (state.pendingReviewCount > 0) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(top = 8.dp, end = 8.dp)
+                                    .padding(top = 6.dp, end = 6.dp)
                                     .size(8.dp)
                                     .clip(CircleShape)
                                     .background(CrimsonTertiary)
                             )
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-
-            // 2. Permission Setup Banner (if SMS permissions missing)
-            if (!hasSmsPermission) {
-                item {
-                    Card(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp)),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable { showLogExpenseSheet = true },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Sms,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Enable Offline SMS Tracking",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Detect bank debits and credits automatically.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            SpendwellPrimaryButton(
-                                text = "Grant",
-                                onClick = { permissionLauncher.launch(requiredPermissions) },
-                                modifier = Modifier.width(76.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-            }
-
-            // 3. "My Cards" Horizontal Carousel (Reference Design: Screen 1)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "My Cards",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "See all",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { onNavigateToAccounts() }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                val accountsList = state.accounts
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (accountsList.isNotEmpty()) {
-                        itemsIndexed(accountsList) { index, account ->
-                            PaymentCardItem(
-                                cardIndex = index,
-                                bankName = account.bankName,
-                                last4 = account.accountNumberLast4,
-                                balance = account.currentBalance,
-                                isObfuscated = state.isBalanceObfuscated,
-                                onTogglePrivacy = { viewModel.toggleBalanceObfuscation() },
-                                onClick = onNavigateToAccounts
-                            )
-                        }
-                    } else {
-                        // Default primary card with net balance
-                        item {
-                            PaymentCardItem(
-                                cardIndex = 0,
-                                bankName = "Spendwell Reserve",
-                                last4 = "0001",
-                                balance = state.netBalance,
-                                isObfuscated = state.isBalanceObfuscated,
-                                onTogglePrivacy = { viewModel.toggleBalanceObfuscation() },
-                                onClick = onNavigateToAccounts
-                            )
-                        }
-                    }
-
-                    // Add Card / Account Button Item
-                    item {
-                        AddCardItem(onClick = onNavigateToAccounts)
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Log Transaction",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(18.dp))
             }
+        }
 
-            // 4. Quick Action Grid (Reference Design: 4 Squircle Pills)
+        // 2. SMS Permission Prompt (Only if missing)
+        if (!hasSmsPermission) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Action 1: Transfer / Log Expense
-                    QuickActionButton(
-                        icon = Icons.Default.ArrowOutward,
-                        label = "Transfer",
-                        onClick = { showLogExpenseSheet = true },
-                        modifier = Modifier.weight(1f),
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.primary
-                    )
-
-                    // Action 2: Top Up / Add Income
-                    QuickActionButton(
-                        icon = Icons.Default.AddCircle,
-                        label = "Top Up",
-                        onClick = { showLogExpenseSheet = true },
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    // Action 3: Pay Bills / Reconcile
-                    QuickActionButton(
-                        icon = Icons.Default.Receipt,
-                        label = "Pay Bills",
-                        onClick = onNavigateToReconciliation,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    // Action 4: More / Sync SMS
-                    QuickActionButton(
-                        icon = if (state.isImporting) Icons.Default.Sync else Icons.Default.MoreHoriz,
-                        label = if (state.isImporting) "Syncing" else "More",
-                        onClick = { triggerSmsSync() },
-                        modifier = Modifier.weight(1f),
-                        isLoading = state.isImporting
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-            }
-
-            // 5. Daily Safe-to-Spend & Cycle Pacing Card
-            item {
-                val cal = Calendar.getInstance()
-                val totalDaysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                val currentDay = cal.get(Calendar.DAY_OF_MONTH)
-                val daysRemaining = (totalDaysInMonth - currentDay).coerceAtLeast(1)
-
-                val totalInflow = state.monthlySummary?.totalIncome ?: Money.ZERO
-                val totalOutflow = state.monthlySummary?.totalExpenses ?: Money.ZERO
-                val spendablePool = if (state.netBalance.isPositive) state.netBalance else totalInflow
-                val dailyAllowance = if (daysRemaining > 0 && spendablePool.isPositive) {
-                    spendablePool.toPaisa() / daysRemaining
-                } else 0L
-                val dailyAllowanceMoney = Money.fromPaisa(dailyAllowance)
-                val todaySpent = state.dailySummary?.totalExpenses ?: Money.ZERO
-
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = SquircleCardShape,
-                    colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                SquircleCardShape
-                            )
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            imageVector = Icons.Default.Sms,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Bolt,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "SAFE-TO-SPEND",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            val displayDaily = if (state.isBalanceObfuscated) "₹ •••" else dailyAllowanceMoney.formatInr(false)
                             Text(
-                                text = "$displayDaily / day",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                text = "Automatic SMS Tracking",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "$daysRemaining days remaining in cycle",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Detect bank alerts locally with zero cloud sync.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
                         }
-
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "Today's Spent",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            val displayToday = if (state.isBalanceObfuscated) "₹ •••" else todaySpent.formatInr(true)
-                            Text(
-                                text = displayToday,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (todaySpent.isZero) EmeraldSecondary else CrimsonTertiary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (todaySpent.isZero) "On track" else "Recorded",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = if (todaySpent.isZero) EmeraldSecondary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-            }
-
-            // 6. "Recent Transactions" Section (Reference Design: Clean Items with Glyphs & Time)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Recent Transactions",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "See all",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { onNavigateToTransactions() }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-
-            if (state.recentTransactions.isEmpty()) {
-                item {
-                    SpendwellCard(modifier = Modifier.fillMaxWidth()) {
-                        SpendwellEmptyState(
-                            title = "No Transactions Found",
-                            description = "Transactions logged manually or imported from SMS will appear here.",
-                            actionText = "Sync Bank SMS",
-                            onActionClick = { triggerSmsSync() },
-                            icon = Icons.Default.ReceiptLong
+                        Spacer(modifier = Modifier.width(8.dp))
+                        SpendwellPrimaryButton(
+                            text = "Enable",
+                            onClick = { permissionLauncher.launch(requiredPermissions) },
+                            modifier = Modifier.width(82.dp)
                         )
                     }
                 }
-            } else {
-                item {
-                    SpendwellCardContainer(modifier = Modifier.fillMaxWidth()) {
-                        Column {
-                            state.recentTransactions.take(5).forEachIndexed { index, tx ->
-                                CleanTransactionItem(
-                                    transaction = tx,
-                                    onClick = { onNavigateToTransactionDetail(tx.id) }
-                                )
-                                if (index < 4 && index < state.recentTransactions.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 14.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                        thickness = 0.8.dp
+            }
+        }
+
+        // 3. Segmented Period Control (Day / Week / Month / Custom)
+        item {
+            AppleSegmentedControl(
+                selected = state.selectedGranularity,
+                onSelect = { granularity ->
+                    if (granularity == TimeGranularity.CUSTOM) {
+                        showCustomDatePicker = true
+                    } else {
+                        viewModel.setGranularity(granularity)
+                    }
+                }
+            )
+        }
+
+        // 4. Hero Summary Card (Adapts to Day / Week / Month / Custom)
+        item {
+            val (periodLabel, spent, income, net, thirdLabel, thirdValue) = when (state.selectedGranularity) {
+                TimeGranularity.DAILY -> {
+                    val d = state.dailySummary
+                    Tuple6(
+                        d?.dateLabel ?: "Today",
+                        d?.totalExpenses ?: Money.ZERO,
+                        d?.totalIncome ?: Money.ZERO,
+                        d?.netCashFlow ?: Money.ZERO,
+                        "Transactions",
+                        "${d?.transactionCount ?: 0}"
+                    )
+                }
+                TimeGranularity.WEEKLY -> {
+                    val w = state.weeklySummary
+                    Tuple6(
+                        w?.weekLabel ?: "This Week",
+                        w?.totalExpenses ?: Money.ZERO,
+                        w?.totalIncome ?: Money.ZERO,
+                        w?.netSavings ?: Money.ZERO,
+                        "Daily Avg",
+                        formatMasked(w?.averageDailySpend ?: Money.ZERO, state.isBalanceObfuscated)
+                    )
+                }
+                TimeGranularity.MONTHLY -> {
+                    val m = state.monthlySummary
+                    Tuple6(
+                        m?.cycleWindow?.label ?: "This Month",
+                        m?.totalExpenses ?: Money.ZERO,
+                        m?.totalIncome ?: Money.ZERO,
+                        m?.netSavings ?: Money.ZERO,
+                        "Daily Avg",
+                        formatMasked(m?.averageDailySpend ?: Money.ZERO, state.isBalanceObfuscated)
+                    )
+                }
+                TimeGranularity.CUSTOM -> {
+                    val c = state.customSummary
+                    Tuple6(
+                        c?.rangeLabel ?: "Custom Range",
+                        c?.totalExpenses ?: Money.ZERO,
+                        c?.totalIncome ?: Money.ZERO,
+                        c?.netSavings ?: Money.ZERO,
+                        "Daily Avg",
+                        formatMasked(c?.averageDailySpend ?: Money.ZERO, state.isBalanceObfuscated)
+                    )
+                }
+            }
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), SquircleCardShape),
+                shape = SquircleCardShape,
+                colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Spent · $periodLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (state.selectedGranularity == TimeGranularity.CUSTOM) {
+                            Text(
+                                text = "Change",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { showCustomDatePicker = true }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = formatMasked(spent, state.isBalanceObfuscated),
+                        style = MaterialTheme.typography.displayMedium.tabularNums(),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), thickness = 0.5.dp)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        SummaryMetricColumn(
+                            label = "Income",
+                            value = formatMasked(income, state.isBalanceObfuscated),
+                            valueColor = EmeraldSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SummaryMetricColumn(
+                            label = "Net",
+                            value = formatMasked(net, state.isBalanceObfuscated),
+                            valueColor = if (net.isNegative) CrimsonTertiary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SummaryMetricColumn(
+                            label = thirdLabel,
+                            value = thirdValue,
+                            valueColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. End of Day / Week / Month Digest Card
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), SquircleCardShape)
+                    .clickable { showFullDigestSheet = true },
+                shape = SquircleCardShape,
+                colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            DigestTab.entries.forEach { tab ->
+                                val isSel = selectedDigestTab == tab
+                                Box(
+                                    modifier = Modifier
+                                        .clip(PillShape)
+                                        .background(
+                                            if (isSel) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                            else MaterialTheme.colorScheme.surfaceVariant
+                                        )
+                                        .clickable { selectedDigestTab = tab }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                         }
+
+                        Text(
+                            text = "Details",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val digest = buildDigestPreview(selectedDigestTab, state)
+                    Text(
+                        text = digest.headline,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = digest.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+        }
 
+        // 6. Recent Activity Section
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Recent",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "See All",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable { onNavigateToTransactions() }
+                )
+            }
+        }
+
+        if (state.recentTransactions.isEmpty()) {
             item {
-                Spacer(modifier = Modifier.height(32.dp))
+                SpendwellEmptyState(
+                    title = "No Transactions Yet",
+                    message = "Tap + to log an expense or sync your SMS alerts.",
+                    actionText = "Log Transaction",
+                    onAction = { showLogExpenseSheet = true }
+                )
+            }
+        } else {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), SquircleCardShape),
+                    shape = SquircleCardShape,
+                    colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Column {
+                        state.recentTransactions.forEachIndexed { idx, tx ->
+                            AppleTransactionRow(
+                                transaction = tx,
+                                isObfuscated = state.isBalanceObfuscated,
+                                onClick = { onNavigateToTransactionDetail(tx.id) }
+                            )
+                            if (idx < state.recentTransactions.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 64.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -628,332 +645,316 @@ fun DashboardScreen(
     if (showLogExpenseSheet) {
         LogExpenseSheet(
             onDismiss = { showLogExpenseSheet = false },
-            onSaveTransaction = { newTx ->
-                viewModel.saveTransaction(newTx)
+            onSaveTransaction = { tx ->
+                viewModel.saveTransaction(tx)
                 showLogExpenseSheet = false
             }
         )
     }
 }
 
-// -------------------------------------------------------------
-// COMPONENT 1: PAYMENT CARD ITEM (Horizontal Carousel)
-// -------------------------------------------------------------
 @Composable
-private fun PaymentCardItem(
-    cardIndex: Int,
-    bankName: String,
-    last4: String,
-    balance: Money,
-    isObfuscated: Boolean,
-    onTogglePrivacy: () -> Unit,
+private fun HeaderCircleAction(
+    icon: ImageVector,
+    contentDescription: String,
+    isLoading: Boolean = false,
     onClick: () -> Unit
 ) {
-    // Alternating card colors matching the reference design: Card 0 = sleek dark, Card 1 = lime accent / emerald
-    val isPrimary = cardIndex == 0
-    val cardBg = if (isPrimary) Color(0xFF131722) else Color(0xFFE2F87A)
-    val textColor = if (isPrimary) Color.White else Color(0xFF131722)
-    val subtitleColor = if (isPrimary) Color(0xFF94A3B8) else Color(0xFF475569)
-
-    Card(
+    Box(
         modifier = Modifier
-            .width(260.dp)
-            .height(155.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .clickable { onClick() },
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(CardSurfaceWhite)
+            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), CircleShape)
+            .clickable(enabled = !isLoading) { onClick() },
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Top Row: Brand & Chip Icon
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = bankName.ifBlank { "Spendwell" }.take(14),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = textColor
-                )
-
-                // Contactless / Card Glyph
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(if (isPrimary) Color(0xFF1E293B) else Color(0xFF131722).copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CreditCard,
-                        contentDescription = null,
-                        tint = textColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            // Middle: Masked Number
-            Text(
-                text = "•••• $last4",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = subtitleColor,
-                letterSpacing = 2.sp
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary
             )
-
-            // Bottom: Balance Label & Amount
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column {
-                    Text(
-                        text = "Balance",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = subtitleColor
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isObfuscated) "₹ ••••••" else balance.formatInr(true),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = textColor,
-                        letterSpacing = (-0.5).sp
-                    )
-                }
-
-                IconButton(
-                    onClick = onTogglePrivacy,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isObfuscated) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = "Toggle Balance",
-                        tint = subtitleColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-// -------------------------------------------------------------
-// COMPONENT 2: ADD CARD ITEM (At Carousel End)
-// -------------------------------------------------------------
-@Composable
-private fun AddCardItem(onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .width(130.dp)
-            .height(155.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .border(
-                width = 1.2.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(22.dp)
-            )
-            .clickable { onClick() },
-        shape = RoundedCornerShape(22.dp),
-        color = CardSurfaceWhite
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceContainerLow),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Account",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Add Card",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(19.dp)
             )
         }
     }
 }
 
-// -------------------------------------------------------------
-// COMPONENT 3: QUICK ACTION BUTTON (Squircle Pill)
-// -------------------------------------------------------------
 @Composable
-private fun QuickActionButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    containerColor: Color = SurfaceContainerLow,
-    iconTint: Color = MaterialTheme.colorScheme.onSurface,
-    isLoading: Boolean = false
+private fun AppleSegmentedControl(
+    selected: TimeGranularity,
+    onSelect: (TimeGranularity) -> Unit
 ) {
-    Card(
-        modifier = modifier.clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    val options = listOf(
+        TimeGranularity.DAILY to "Day",
+        TimeGranularity.WEEKLY to "Week",
+        TimeGranularity.MONTHLY to "Month",
+        TimeGranularity.CUSTOM to "Custom"
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                    RoundedCornerShape(18.dp)
-                )
-                .padding(vertical = 12.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(containerColor),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp)
+            options.forEach { (granularity, label) ->
+                val isSelected = selected == granularity
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) CardSurfaceWhite else Color.Transparent)
+                        .clickable { onSelect(granularity) }
+                        .padding(vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
         }
     }
 }
 
-// -------------------------------------------------------------
-// COMPONENT 4: CLEAN TRANSACTION ITEM (Reference Design: Screen 1)
-// -------------------------------------------------------------
 @Composable
-private fun CleanTransactionItem(
+private fun SummaryMetricColumn(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.tabularNums(),
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun AppleTransactionRow(
     transaction: Transaction,
+    isObfuscated: Boolean,
     onClick: () -> Unit
 ) {
     val isCredit = transaction.type == TransactionType.CREDIT
-
-    val (glyphIcon, glyphBg, glyphTint) = when (transaction.categoryId) {
-        "cat_food" -> Triple(Icons.Default.Restaurant, Color(0xFFFEE2E2), Color(0xFFDC2626))
-        "cat_groceries" -> Triple(Icons.Default.ShoppingCart, Color(0xFFE0E7FF), Color(0xFF4338CA))
-        "cat_salary" -> Triple(Icons.Default.Payments, Color(0xFFD1FAE5), Color(0xFF059669))
-        "cat_shopping" -> Triple(Icons.Default.ShoppingBag, Color(0xFFF3E8FF), Color(0xFF7E22CE))
-        "cat_transport" -> Triple(Icons.Default.DirectionsCar, Color(0xFFFEF3C7), Color(0xFFD97706))
-        "cat_entertainment" -> Triple(Icons.Default.SmartDisplay, Color(0xFFFFEDD5), Color(0xFFC2410C))
-        "cat_health" -> Triple(Icons.Default.FitnessCenter, Color(0xFFCCFBF1), Color(0xFF0F766E))
-        else -> Triple(Icons.Default.ReceiptLong, SurfaceContainerLow, MaterialTheme.colorScheme.primary)
+    val amountColor = if (isCredit) EmeraldSecondary else MaterialTheme.colorScheme.onSurface
+    val prefix = if (isCredit) "+" else "−"
+    val timeText = remember(transaction.timestamp) {
+        SimpleDateFormat("dd MMM · h:mm a", Locale.ENGLISH).format(Date(transaction.timestamp))
     }
-
-    val isToday = android.text.format.DateUtils.isToday(transaction.timestamp)
-    val isYesterday = android.text.format.DateUtils.isToday(transaction.timestamp + 86400_000L)
-    val timeFormat = SimpleDateFormat("h:mm a", Locale.ENGLISH)
-    val dateFormat = SimpleDateFormat("dd MMM, yyyy", Locale.ENGLISH)
-    val dateLabel = when {
-        isToday -> "Today"
-        isYesterday -> "Yesterday"
-        else -> dateFormat.format(Date(transaction.timestamp))
-    }
-    val timeLabel = timeFormat.format(Date(transaction.timestamp))
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Leading Rounded Glyph Container (42x42)
         Box(
             modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(glyphBg),
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    if (isCredit) EmeraldSecondary.copy(alpha = 0.12f)
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = glyphIcon,
+                imageVector = categoryIconFor(transaction.categoryName),
                 contentDescription = null,
-                tint = glyphTint,
-                modifier = Modifier.size(20.dp)
+                tint = if (isCredit) EmeraldSecondary else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(19.dp)
             )
         }
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        // Center Title & Subtitle
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = transaction.merchantName.ifBlank { transaction.description },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                text = transaction.merchantName.ifBlank { transaction.description.ifBlank { "Transaction" } },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "$dateLabel • ${transaction.categoryName}",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                text = "${transaction.categoryName} · $timeText",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(10.dp))
 
-        // Right-aligned Amount & Time
-        Column(horizontalAlignment = Alignment.End) {
-            val sign = if (isCredit) "+" else "−"
-            val amountColor = if (isCredit) Color(0xFF059669) else MaterialTheme.colorScheme.onSurface
+        Text(
+            text = if (isObfuscated) "••••" else "$prefix${transaction.amount.formatInr(true)}",
+            style = MaterialTheme.typography.bodyMedium.tabularNums(),
+            fontWeight = FontWeight.SemiBold,
+            color = amountColor
+        )
+    }
+}
+
+@Composable
+private fun PeriodDigestSheetContent(
+    state: DashboardUiState,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = "$sign${transaction.amount.formatInr(true)}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = amountColor
+                text = "Period Summaries",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = timeLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            TextButton(onClick = onClose) { Text("Done") }
         }
+
+        DigestTab.entries.forEach { tab ->
+            val digest = buildDigestPreview(tab, state)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = SquircleCardShape,
+                colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = digest.headline,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = digest.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+private data class DigestPreview(val headline: String, val subtitle: String)
+
+private data class Tuple6<A, B, C, D, E, F>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D,
+    val fifth: E,
+    val sixth: F
+)
+
+private fun buildDigestPreview(tab: DigestTab, state: DashboardUiState): DigestPreview {
+    val obfuscated = state.isBalanceObfuscated
+    return when (tab) {
+        DigestTab.EOD -> {
+            val d = state.dailySummary
+            if (d == null || d.transactionCount == 0) {
+                DigestPreview("No spending recorded today", "Your end-of-day wrap-up updates automatically as alerts arrive.")
+            } else {
+                val topCat = d.categoryBreakdown.firstOrNull()?.categoryName ?: "General"
+                val spentStr = formatMasked(d.totalExpenses, obfuscated)
+                DigestPreview(
+                    headline = "Today: $spentStr across ${d.transactionCount} item(s)",
+                    subtitle = "Top category: $topCat · Micro-spends: ${d.microTxnCount}"
+                )
+            }
+        }
+        DigestTab.EOW -> {
+            val w = state.weeklySummary
+            if (w == null) {
+                DigestPreview("Weekly summary unavailable", "Record transactions this week to see your weekly wrap-up.")
+            } else {
+                val spentStr = formatMasked(w.totalExpenses, obfuscated)
+                val savedStr = formatMasked(w.netSavings, obfuscated)
+                DigestPreview(
+                    headline = "This week: $spentStr spent · $savedStr net",
+                    subtitle = "Peak day: ${w.peakDayLabel.ifBlank { "—" }} · Daily avg ${formatMasked(w.averageDailySpend, obfuscated)}"
+                )
+            }
+        }
+        DigestTab.EOM -> {
+            val m = state.monthlySummary
+            if (m == null) {
+                DigestPreview("Monthly summary unavailable", "Record transactions this month to see your month-end pace.")
+            } else {
+                val rate = String.format(Locale.ENGLISH, "%.1f%%", m.savingsRatePercentage)
+                val spentStr = formatMasked(m.totalExpenses, obfuscated)
+                val topCat = m.categoryBreakdown.firstOrNull()?.categoryName ?: "General"
+                DigestPreview(
+                    headline = "This month: $spentStr spent · $rate saved",
+                    subtitle = "Top category: $topCat · Projected month-end ${formatMasked(m.projectedMonthEndSpend, obfuscated)}"
+                )
+            }
+        }
+    }
+}
+
+private fun formatMasked(money: Money, isObfuscated: Boolean): String {
+    return if (isObfuscated) "••••" else money.formatInr(true)
+}
+
+private fun categoryIconFor(categoryName: String): ImageVector {
+    val lower = categoryName.lowercase(Locale.ROOT)
+    return when {
+        lower.contains("food") || lower.contains("dining") -> Icons.Default.Restaurant
+        lower.contains("grocer") -> Icons.Default.ShoppingCart
+        lower.contains("shop") -> Icons.Default.ShoppingBag
+        lower.contains("transport") || lower.contains("travel") -> Icons.Default.DirectionsCar
+        lower.contains("util") || lower.contains("bill") -> Icons.Default.Bolt
+        lower.contains("entertain") -> Icons.Default.SmartDisplay
+        lower.contains("health") -> Icons.Default.FitnessCenter
+        lower.contains("invest") -> Icons.Default.TrendingUp
+        lower.contains("salary") || lower.contains("income") -> Icons.Default.Payments
+        else -> Icons.Default.ReceiptLong
     }
 }

@@ -14,11 +14,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 sealed class Screen(val route: String, val title: String, val icon: ImageVector? = null) {
     object Onboarding : Screen("onboarding", "Welcome")
     object PrivacyMode : Screen("privacy_mode", "Privacy Mode")
-    object Dashboard : Screen("dashboard", "Home", Icons.Default.Home)
+    object Dashboard : Screen("dashboard", "Summary", Icons.Default.Home)
     object Transactions : Screen("transactions", "Transactions", Icons.Default.ReceiptLong)
-    object Analytics : Screen("analytics", "Analytics", Icons.Default.PieChart)
+    object Analytics : Screen("analytics", "Insights", Icons.Default.PieChart)
     object Budgets : Screen("budgets", "Budgets", Icons.Default.Tune)
-    object Advisor : Screen("advisor", "AI Advisor", Icons.Default.AutoAwesome)
+    object Advisor : Screen("advisor", "Advisor", Icons.Default.AutoAwesome)
 
     object TransactionDetail : Screen("transaction_detail/{transactionId}", "Transaction Details") {
         fun createRoute(transactionId: String) = "transaction_detail/$transactionId"
@@ -31,14 +31,14 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector?
     object AiModel : Screen("ai_model", "AI Model Management")
     object Permissions : Screen("permissions", "Permissions")
     object SavingsGoals : Screen("savings_goals", "Savings Goals")
-    object Settings : Screen("settings", "Profile", Icons.Default.Person)
+    object Settings : Screen("settings", "Settings", Icons.Default.Person)
 
     companion object {
         val bottomNavItems: List<Screen>
             get() = listOf(
                 Dashboard,
                 Analytics,
-                Accounts,
+                Advisor,
                 Settings
             )
     }

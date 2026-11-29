@@ -303,76 +303,41 @@ private fun SpendwellBottomBar(
     onNavigateToDestination: (Screen) -> Unit,
     onCenterActionClick: () -> Unit
 ) {
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding(),
-        color = CardSurfaceWhite.copy(alpha = 0.96f),
-        shadowElevation = 10.dp
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Row(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
+                .height(64.dp)
+                .border(
+                    width = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    shape = PillShape
+                ),
+            shape = PillShape,
+            color = CardSurfaceWhite.copy(alpha = 0.88f),
+            shadowElevation = 12.dp
         ) {
-            // 1. Home
-            BottomNavColumn(
-                screen = Screen.Dashboard,
-                isSelected = currentRoute == Screen.Dashboard.route,
-                onClick = { onNavigateToDestination(Screen.Dashboard) },
-                modifier = Modifier.weight(1f)
-            )
-
-            // 2. Analytics
-            BottomNavColumn(
-                screen = Screen.Analytics,
-                isSelected = currentRoute == Screen.Analytics.route,
-                onClick = { onNavigateToDestination(Screen.Analytics) },
-                modifier = Modifier.weight(1f)
-            )
-
-            // 3. Center Elevated Action Button (Quick Log / Scan)
-            Box(
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF131722))
-                        .clickable { onCenterActionClick() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Quick Log Expense",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                Screen.bottomNavItems.forEach { screen ->
+                    BottomNavColumn(
+                        screen = screen,
+                        isSelected = currentRoute == screen.route,
+                        onClick = { onNavigateToDestination(screen) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
-
-            // 4. Cards
-            BottomNavColumn(
-                screen = Screen.Accounts,
-                isSelected = currentRoute == Screen.Accounts.route,
-                onClick = { onNavigateToDestination(Screen.Accounts) },
-                modifier = Modifier.weight(1f)
-            )
-
-            // 5. Profile
-            BottomNavColumn(
-                screen = Screen.Settings,
-                isSelected = currentRoute == Screen.Settings.route,
-                onClick = { onNavigateToDestination(Screen.Settings) },
-                modifier = Modifier.weight(1f)
-            )
         }
     }
 }
@@ -384,34 +349,27 @@ private fun BottomNavColumn(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activeBg = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val activeBg = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent
     val activeTint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+    val fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
 
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(PillShape)
+            .background(activeBg)
             .clickable { onClick() }
-            .padding(horizontal = 2.dp, vertical = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .clip(PillShape)
-                .background(activeBg)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            screen.icon?.let { icon ->
-                Icon(
-                    imageVector = icon,
-                    contentDescription = screen.title,
-                    tint = activeTint,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+        screen.icon?.let { icon ->
+            Icon(
+                imageVector = icon,
+                contentDescription = screen.title,
+                tint = activeTint,
+                modifier = Modifier.size(21.dp)
+            )
         }
         Spacer(modifier = Modifier.height(2.dp))
         Text(

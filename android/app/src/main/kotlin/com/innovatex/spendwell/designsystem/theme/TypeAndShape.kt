@@ -123,6 +123,8 @@ val SpendwellTypography = Typography(
     )
 )
 
+fun TextStyle.tabularNums(): TextStyle = copy(fontFeatureSettings = "tnum")
+
 val SpendwellShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),

@@ -27,6 +27,7 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
+import androidx.glance.color.ColorProvider as AdaptiveColorProvider
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -72,6 +73,15 @@ interface SpendwellWidgetEntryPoint {
     fun accountRepository(): AccountRepository
     fun userPreferencesRepository(): UserPreferencesRepository
 }
+
+private val WidgetSurface = AdaptiveColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1C1C1E))
+private val WidgetSubSurface = AdaptiveColorProvider(day = Color(0xFFF2F2F7), night = Color(0xFF2C2C2E))
+private val WidgetLabelPrimary = AdaptiveColorProvider(day = Color(0xFF000000), night = Color(0xFFFFFFFF))
+private val WidgetLabelSecondary = AdaptiveColorProvider(day = Color(0xFF6E6E73), night = Color(0xFF98989F))
+private val WidgetAccent = AdaptiveColorProvider(day = Color(0xFF007AFF), night = Color(0xFF0A84FF))
+private val WidgetAccentSoft = AdaptiveColorProvider(day = Color(0xFFE5F1FF), night = Color(0xFF0A3266))
+private val WidgetInflow = AdaptiveColorProvider(day = Color(0xFF248A3D), night = Color(0xFF30D158))
+private val WidgetOutflow = AdaptiveColorProvider(day = Color(0xFFD70015), night = Color(0xFFFF453A))
 
 object SpendwellWidgetManager {
     suspend fun updateAllWidgets(context: Context) {
@@ -154,8 +164,8 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(18.dp)
-                .background(Color(0xFF0C101A))
+                .cornerRadius(22.dp)
+                .background(WidgetSurface)
                 .padding(12.dp)
                 .clickable(actionStartActivity(launchIntent)),
             verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +179,7 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
                 Box(
                     modifier = GlanceModifier
                         .cornerRadius(6.dp)
-                        .background(Color(0xFF1E293B))
+                        .background(WidgetAccentSoft)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                         .clickable(actionRunCallback<SetWidgetPeriodCallback>(
                             actionParametersOf(WIDGET_PERIOD_PARAM_KEY to nextPeriod)
@@ -178,7 +188,7 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
                     Text(
                         text = "$periodLabel ▾",
                         style = TextStyle(
-                            color = ColorProvider(Color(0xFF38BDF8)),
+                            color = WidgetAccent,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -188,7 +198,7 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "${activeSummary.totalTransactions} txns",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF8899A6)),
+                        color = WidgetLabelSecondary,
                         fontSize = 10.sp
                     )
                 )
@@ -201,7 +211,7 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .cornerRadius(8.dp)
-                    .background(Color(0xFF161B26))
+                    .background(WidgetSubSurface)
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 Row(
@@ -212,7 +222,7 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
                         Text(
                             text = "DEBITS",
                             style = TextStyle(
-                                color = ColorProvider(Color(0xFFEF4444)),
+                                color = WidgetOutflow,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -220,7 +230,7 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
                         Text(
                             text = "- " + activeSummary.debits.formatInr(true),
                             style = TextStyle(
-                                color = ColorProvider(Color.White),
+                                color = WidgetLabelPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -236,7 +246,7 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .cornerRadius(8.dp)
-                    .background(Color(0xFF161B26))
+                    .background(WidgetSubSurface)
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 Row(
@@ -247,7 +257,7 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
                         Text(
                             text = "CREDITS",
                             style = TextStyle(
-                                color = ColorProvider(Color(0xFF10B981)),
+                                color = WidgetInflow,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -255,7 +265,7 @@ class SmallSpendwellGlanceWidget : GlanceAppWidget() {
                         Text(
                             text = "+ " + activeSummary.credits.formatInr(true),
                             style = TextStyle(
-                                color = ColorProvider(Color(0xFF10B981)),
+                                color = WidgetInflow,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -301,8 +311,8 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(18.dp)
-                .background(Color(0xFF0C101A))
+                .cornerRadius(22.dp)
+                .background(WidgetSurface)
                 .padding(14.dp)
                 .clickable(actionStartActivity(launchIntent)),
             verticalAlignment = Alignment.CenterVertically
@@ -315,7 +325,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "SPENDWELL",
                     style = TextStyle(
-                        color = ColorProvider(Color.White),
+                        color = WidgetLabelPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -327,7 +337,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                 Row(
                     modifier = GlanceModifier
                         .cornerRadius(8.dp)
-                        .background(Color(0xFF161B26))
+                        .background(WidgetSubSurface)
                         .padding(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -349,7 +359,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                     modifier = GlanceModifier
                         .defaultWeight()
                         .cornerRadius(12.dp)
-                        .background(Color(0xFF161B26))
+                        .background(WidgetSubSurface)
                         .padding(10.dp)
                 ) {
                     Column {
@@ -357,7 +367,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                             Text(
                                 text = "DEBITS (SPENT)",
                                 style = TextStyle(
-                                    color = ColorProvider(Color(0xFFEF4444)),
+                                    color = WidgetOutflow,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -366,7 +376,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                             Text(
                                 text = "${activeSummary.debitsCount}",
                                 style = TextStyle(
-                                    color = ColorProvider(Color(0xFF8899A6)),
+                                    color = WidgetLabelSecondary,
                                     fontSize = 9.sp
                                 )
                             )
@@ -375,7 +385,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                         Text(
                             text = "- " + activeSummary.debits.formatInr(true),
                             style = TextStyle(
-                                color = ColorProvider(Color.White),
+                                color = WidgetLabelPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -390,7 +400,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                     modifier = GlanceModifier
                         .defaultWeight()
                         .cornerRadius(12.dp)
-                        .background(Color(0xFF161B26))
+                        .background(WidgetSubSurface)
                         .padding(10.dp)
                 ) {
                     Column {
@@ -398,7 +408,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                             Text(
                                 text = "CREDITS (RECEIVED)",
                                 style = TextStyle(
-                                    color = ColorProvider(Color(0xFF10B981)),
+                                    color = WidgetInflow,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -407,7 +417,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                             Text(
                                 text = "${activeSummary.creditsCount}",
                                 style = TextStyle(
-                                    color = ColorProvider(Color(0xFF8899A6)),
+                                    color = WidgetLabelSecondary,
                                     fontSize = 9.sp
                                 )
                             )
@@ -416,7 +426,7 @@ class MediumSpendwellGlanceWidget : GlanceAppWidget() {
                         Text(
                             text = "+ " + activeSummary.credits.formatInr(true),
                             style = TextStyle(
-                                color = ColorProvider(Color(0xFF10B981)),
+                                color = WidgetInflow,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -479,7 +489,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
             modifier = GlanceModifier
                 .fillMaxSize()
                 .cornerRadius(20.dp)
-                .background(Color(0xFF0C101A))
+                .background(WidgetSurface)
                 .padding(14.dp)
         ) {
             // Header Bar: App Name + Period Tabs (Day / Week / Month)
@@ -490,7 +500,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "SPENDWELL",
                     style = TextStyle(
-                        color = ColorProvider(Color.White),
+                        color = WidgetLabelPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     ),
@@ -503,7 +513,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                 Row(
                     modifier = GlanceModifier
                         .cornerRadius(8.dp)
-                        .background(Color(0xFF161B26))
+                        .background(WidgetSubSurface)
                         .padding(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -525,7 +535,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                     modifier = GlanceModifier
                         .defaultWeight()
                         .cornerRadius(12.dp)
-                        .background(Color(0xFF161B26))
+                        .background(WidgetSubSurface)
                         .padding(10.dp)
                         .clickable(actionStartActivity(launchIntent))
                 ) {
@@ -534,7 +544,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                             Text(
                                 text = "DEBITS",
                                 style = TextStyle(
-                                    color = ColorProvider(Color(0xFFEF4444)),
+                                    color = WidgetOutflow,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -543,7 +553,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                             Text(
                                 text = "${activeSummary.debitsCount} txns",
                                 style = TextStyle(
-                                    color = ColorProvider(Color(0xFF8899A6)),
+                                    color = WidgetLabelSecondary,
                                     fontSize = 9.sp
                                 )
                             )
@@ -552,7 +562,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                         Text(
                             text = "- " + activeSummary.debits.formatInr(true),
                             style = TextStyle(
-                                color = ColorProvider(Color.White),
+                                color = WidgetLabelPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -567,7 +577,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                     modifier = GlanceModifier
                         .defaultWeight()
                         .cornerRadius(12.dp)
-                        .background(Color(0xFF161B26))
+                        .background(WidgetSubSurface)
                         .padding(10.dp)
                         .clickable(actionStartActivity(launchIntent))
                 ) {
@@ -576,7 +586,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                             Text(
                                 text = "CREDITS",
                                 style = TextStyle(
-                                    color = ColorProvider(Color(0xFF10B981)),
+                                    color = WidgetInflow,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -585,7 +595,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                             Text(
                                 text = "${activeSummary.creditsCount} txns",
                                 style = TextStyle(
-                                    color = ColorProvider(Color(0xFF8899A6)),
+                                    color = WidgetLabelSecondary,
                                     fontSize = 9.sp
                                 )
                             )
@@ -594,7 +604,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                         Text(
                             text = "+ " + activeSummary.credits.formatInr(true),
                             style = TextStyle(
-                                color = ColorProvider(Color(0xFF10B981)),
+                                color = WidgetInflow,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -613,7 +623,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "ALL TRANSACTIONS (LATEST FIRST)",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF8899A6)),
+                        color = WidgetLabelSecondary,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -622,7 +632,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "${data.allTransactionsDescending.size} total",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF8899A6)),
+                        color = WidgetLabelSecondary,
                         fontSize = 9.sp
                     )
                 )
@@ -636,14 +646,14 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                     modifier = GlanceModifier
                         .fillMaxSize()
                         .cornerRadius(12.dp)
-                        .background(Color(0xFF161B26))
+                        .background(WidgetSubSurface)
                         .padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "No transactions logged yet",
                         style = TextStyle(
-                            color = ColorProvider(Color(0xFF8899A6)),
+                            color = WidgetLabelSecondary,
                             fontSize = 12.sp
                         )
                     )
@@ -653,7 +663,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
                     modifier = GlanceModifier
                         .fillMaxSize()
                         .cornerRadius(12.dp)
-                        .background(Color(0xFF161B26))
+                        .background(WidgetSubSurface)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     items(data.allTransactionsDescending) { tx ->
@@ -671,7 +681,7 @@ class LargeSpendwellGlanceWidget : GlanceAppWidget() {
 @Composable
 private fun PeriodTabChip(label: String, period: String, currentPeriod: String) {
     val isSelected = period.equals(currentPeriod, ignoreCase = true)
-    val bgColor = if (isSelected) Color(0xFF2563EB) else Color.Transparent
+    val bgColor = if (isSelected) Color(0xFF007AFF) else Color.Transparent
     val textColor = if (isSelected) Color.White else Color(0xFF8899A6)
 
     Box(
@@ -741,7 +751,7 @@ private fun GlanceTransactionRow(tx: Transaction, launchIntent: Intent) {
             Text(
                 text = tx.merchantName.ifBlank { tx.description }.take(22),
                 style = TextStyle(
-                    color = ColorProvider(Color.White),
+                    color = WidgetLabelPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 ),
@@ -751,7 +761,7 @@ private fun GlanceTransactionRow(tx: Transaction, launchIntent: Intent) {
             Text(
                 text = "${tx.categoryName} • $dateLabel",
                 style = TextStyle(
-                    color = ColorProvider(Color(0xFF8899A6)),
+                    color = WidgetLabelSecondary,
                     fontSize = 9.sp
                 ),
                 maxLines = 1

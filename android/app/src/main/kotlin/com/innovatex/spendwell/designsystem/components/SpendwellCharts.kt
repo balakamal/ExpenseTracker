@@ -125,16 +125,15 @@ fun SpendwellBezierCumulativeBurnChart(
             ) {
                 Column {
                     Text(
-                        text = "CUMULATIVE BURN VELOCITY",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Spending Trend",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
+                        fontWeight = FontWeight.Medium
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = activePoint.cumulativeSpend.formatInr(true),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = strokeColor
                     )
@@ -149,9 +148,9 @@ fun SpendwellBezierCumulativeBurnChart(
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = if (selectedIndex != null) "Scrubbing: ${activePoint.dateLabel}" else "Day ${activePoint.dayIndex} • ${activePoint.dateLabel}",
+                        text = if (selectedIndex != null) activePoint.dateLabel else "Day ${activePoint.dayIndex} · ${activePoint.dateLabel}",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = if (selectedIndex != null) CobaltPrimary else MaterialTheme.colorScheme.onSurface
                     )
                 }
