@@ -4,11 +4,14 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.innovatex.spendwell.data.preferences.UserPreferencesRepository
 import com.innovatex.spendwell.database.SpendwellDatabase
 import com.innovatex.spendwell.domain.repository.CategoryRepository
+import com.innovatex.spendwell.transactionengine.LedgerAuditScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
@@ -22,6 +25,9 @@ class SpendwellApplication : Application() {
 
     @Inject
     lateinit var databaseProvider: Provider<SpendwellDatabase>
+
+    @Inject
+    lateinit var userPreferencesProvider: Provider<UserPreferencesRepository>
 
     override fun onCreate() {
         super.onCreate()
@@ -60,12 +66,18 @@ class SpendwellApplication : Application() {
         }
 
 
-        // Seed standard default categories asynchronously on first launch
+        // Seed standard default categories & schedule nightly ledger audit
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 categoryRepositoryProvider.get().initializeDefaultCategories()
+                val prefs = userPreferencesProvider.get()
+                LedgerAuditScheduler.scheduleOrCancel(
+                    context = this@SpendwellApplication,
+                    enabled = prefs.auditScheduleEnabled.first(),
+                    hourOfDay = prefs.auditHour.first()
+                )
             } catch (e: Throwable) {
-                Log.w("SpendwellApp", "Category taxonomy initialization error: ${e.message}")
+                Log.w("SpendwellApp", "Startup initialization error: ${e.message}")
             }
         }
     }

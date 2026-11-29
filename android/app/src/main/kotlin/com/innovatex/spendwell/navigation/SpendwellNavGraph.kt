@@ -109,34 +109,7 @@ fun SpendwellApp(
 
     var showGlobalLogSheet by remember { mutableStateOf(false) }
 
-    Scaffold(
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            AnimatedVisibility(
-                visible = isBottomBarVisible,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                SpendwellBottomBar(
-                    currentRoute = currentRoute,
-                    onNavigateToDestination = { screen ->
-                        if (screen.route == Screen.Dashboard.route) {
-                            navController.popBackStack(Screen.Dashboard.route, inclusive = false)
-                        } else {
-                            navController.navigate(screen.route) {
-                                popUpTo(Screen.Dashboard.route) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    },
-                    onCenterActionClick = { showGlobalLogSheet = true }
-                )
-            }
-        }
-    ) { innerPadding ->
+    Box(modifier = Modifier.fillMaxSize()) {
         if (showGlobalLogSheet) {
             com.innovatex.spendwell.features.transactions.LogExpenseSheet(
                 onDismiss = { showGlobalLogSheet = false },
@@ -151,7 +124,7 @@ fun SpendwellApp(
         NavHost(
             navController = navController,
             startDestination = if (isOnboardingCompleted == true) Screen.Dashboard.route else Screen.Onboarding.route,
-            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
+            modifier = Modifier.fillMaxSize()
         ) {
             composable(Screen.Onboarding.route) {
                 OnboardingScreen(
@@ -294,6 +267,31 @@ fun SpendwellApp(
                 )
             }
         }
+
+        AnimatedVisibility(
+            visible = isBottomBarVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            SpendwellBottomBar(
+                currentRoute = currentRoute,
+                onNavigateToDestination = { screen ->
+                    if (screen.route == Screen.Dashboard.route) {
+                        navController.popBackStack(Screen.Dashboard.route, inclusive = false)
+                    } else {
+                        navController.navigate(screen.route) {
+                            popUpTo(Screen.Dashboard.route) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                },
+                onCenterActionClick = { showGlobalLogSheet = true }
+            )
+        }
     }
 }
 
@@ -338,6 +336,31 @@ private fun SpendwellBottomBar(
                     )
                 }
             }
+        }
+
+        AnimatedVisibility(
+            visible = isBottomBarVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            SpendwellBottomBar(
+                currentRoute = currentRoute,
+                onNavigateToDestination = { screen ->
+                    if (screen.route == Screen.Dashboard.route) {
+                        navController.popBackStack(Screen.Dashboard.route, inclusive = false)
+                    } else {
+                        navController.navigate(screen.route) {
+                            popUpTo(Screen.Dashboard.route) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                },
+                onCenterActionClick = { showGlobalLogSheet = true }
+            )
         }
     }
 }

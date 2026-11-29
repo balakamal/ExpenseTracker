@@ -69,21 +69,43 @@ class LedgerDeduplicationAuditor @Inject constructor(
                 }
             }
 
-            // 2. Cross-check 20-minute same-amount duplicate candidates
+            // 2. Cross-check duplicates & paired self-transfers (Earned vs Spent accuracy)
             val windowMs = 20 * 60 * 1000L
+            val genericWindowMs = 2 * 60 * 60 * 1000L
             for (i in recent.indices) {
                 val a = recent[i]
                 if (a.status == TransactionStatus.NEEDS_REVIEW.name) continue
                 for (j in i + 1 until recent.size) {
                     val b = recent[j]
                     if (b.status == TransactionStatus.NEEDS_REVIEW.name) continue
+                    val deltaMs = abs(a.timestamp - b.timestamp)
+
+                    // 2a. Same-amount, opposite-direction across accounts within 2h -> Self/Internal Transfer
+                    if (a.amountPaisa == b.amountPaisa &&
+                        a.type != b.type &&
+                        deltaMs <= genericWindowMs &&
+                        a.accountId != null && b.accountId != null && a.accountId != b.accountId
+                    ) {
+                        if (a.financialNature != FinancialNature.INTERNAL_TRANSFER.name) {
+                            txDao.update(a.copy(financialNature = FinancialNature.INTERNAL_TRANSFER.name, updatedAt = now))
+                            reclassifiedCount++
+                        }
+                        if (b.financialNature != FinancialNature.INTERNAL_TRANSFER.name) {
+                            txDao.update(b.copy(financialNature = FinancialNature.INTERNAL_TRANSFER.name, updatedAt = now))
+                            reclassifiedCount++
+                        }
+                        continue
+                    }
+
+                    // 2b. Same-amount, same-direction duplicate check (20m named, 2h generic/bank-fallback)
                     if (a.amountPaisa == b.amountPaisa &&
                         a.type == b.type &&
-                        abs(a.timestamp - b.timestamp) <= windowMs
+                        deltaMs <= genericWindowMs
                     ) {
                         val sameRef = !a.referenceId.isNullOrBlank() && a.referenceId == b.referenceId
-                        val similarDesc = a.description.equals(b.description, ignoreCase = true)
-                        if (sameRef || similarDesc) {
+                        val similarDesc = deltaMs <= windowMs && a.description.equals(b.description, ignoreCase = true)
+                        val genericMatch = isGenericLabel(a.description) || isGenericLabel(b.description)
+                        if (sameRef || similarDesc || genericMatch) {
                             txDao.update(
                                 b.copy(
                                     status = TransactionStatus.NEEDS_REVIEW.name,
@@ -98,7 +120,7 @@ class LedgerDeduplicationAuditor @Inject constructor(
                                     duplicateTransactionId = b.id,
                                     similarityScore = if (sameRef) 1.0f else 0.90f,
                                     reasonsJson = JSONArray().apply {
-                                        put("Periodic audit: identical amount within 20 minutes")
+                                        put("Audit: identical amount within ${if (genericMatch) "2 hours" else "20 minutes"}")
                                     }.toString(),
                                     resolved = false
                                 )
@@ -115,5 +137,10 @@ class LedgerDeduplicationAuditor @Inject constructor(
             creditCardBillsReclassified = reclassifiedCount,
             newDuplicatesFlagged = flaggedDuplicates
         )
+    }
+
+    private fun isGenericLabel(label: String): Boolean {
+        val lower = label.trim().lowercase(Locale.ROOT)
+        return lower.isBlank() || lower == "transfer" || lower == "upi" || lower == "payment" || lower.endsWith(" bank")
     }
 }

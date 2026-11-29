@@ -38,18 +38,29 @@ object Stage9DuplicateCandidateDetection {
             }
         }
 
-        // 2. Fuzzy window check: amount matches within 20-minute window
+        // 2. Fuzzy window check: amount matches within 2-hour window for generic/bank-fallback labels,
+        //    and 20-minute window for named merchants / same-account alerts
         val windowMs = 20 * 60 * 1000L
-        val startTime = info.timestamp - windowMs
-        val endTime = info.timestamp + windowMs
+        val genericWindowMs = 2 * 60 * 60 * 1000L
+        val startTime = info.timestamp - genericWindowMs
+        val endTime = info.timestamp + genericWindowMs
         val candidates = txDao.findCandidatesByAmountAndWindow(info.amount.toPaisa(), startTime, endTime)
 
         val potentialDuplicate = candidates.firstOrNull { existing ->
-            existing.accountLast4Matches(info.accountLast4) ||
+            val deltaMs = kotlin.math.abs(existing.timestamp - info.timestamp)
+            val sameType = existing.type == info.transactionType.name
+            val withinStandardWindow = deltaMs <= windowMs
+            val hasGenericMerchant = isGenericOrBankLabel(existing.description) ||
+                isGenericOrBankLabel(info.normalizedMerchant)
+
+            (withinStandardWindow && (
+                existing.accountLast4Matches(info.accountLast4) ||
                     existing.merchantMatches(info.normalizedMerchant) ||
                     (info.accountLast4 == null && existing.description.isNotBlank() && info.normalizedMerchant.isNotBlank() &&
-                     (existing.description.contains(info.normalizedMerchant, ignoreCase = true) ||
-                      info.normalizedMerchant.contains(existing.description, ignoreCase = true)))
+                        (existing.description.contains(info.normalizedMerchant, ignoreCase = true) ||
+                            info.normalizedMerchant.contains(existing.description, ignoreCase = true)))
+                )) ||
+                (sameType && deltaMs <= genericWindowMs && hasGenericMerchant)
         }
 
         if (potentialDuplicate != null) {
@@ -67,6 +78,15 @@ object Stage9DuplicateCandidateDetection {
 
     private fun TransactionEntity.merchantMatches(normalizedMerchant: String): Boolean {
         return this.description.contains(normalizedMerchant, ignoreCase = true)
+    }
+
+    private fun isGenericOrBankLabel(label: String): Boolean {
+        val lower = label.trim().lowercase(Locale.ROOT)
+        return lower.isBlank() ||
+            lower == "transfer" ||
+            lower == "upi" ||
+            lower == "payment" ||
+            lower.endsWith(" bank")
     }
 }
 
