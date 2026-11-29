@@ -200,11 +200,14 @@ object Stage7AmountAndDirectionValidation {
             return FinancialNature.INTERNAL_TRANSFER
         }
 
-        // Credit Card bill payment (strictly excluded from consumption expenses to prevent double counting)
+        // Credit Card bill payment (strictly excluded from consumption expenses to prevent double/triple counting)
         if (lowerMerch.contains("credit card") || lowerMerch.contains("cc payment") || lowerMerch.contains("cred") ||
+            lowerMerch.contains("cc bill") || lowerMerch.contains("card bill") ||
             rawText.contains("credit card payment") || rawText.contains("card bill paid") ||
-            rawText.contains("towards credit card") || rawText.contains("payment received for your credit card") ||
-            rawText.contains("payment for card ending")
+            rawText.contains("towards credit card") || rawText.contains("towards your credit card") ||
+            rawText.contains("towards card") || rawText.contains("payment received for your credit card") ||
+            rawText.contains("payment for card ending") || rawText.contains("credit card bill") ||
+            rawText.contains("cc bill pay")
         ) {
             return FinancialNature.CREDIT_CARD_BILL_PAYMENT
         }

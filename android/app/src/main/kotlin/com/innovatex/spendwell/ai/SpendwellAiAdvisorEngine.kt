@@ -359,7 +359,7 @@ User Question: $query
 
             if (lower.contains("emergency fund")) {
                 val monthlyOut = summary.totalExpenses.formatInr(true)
-                return "A solid emergency fund covers 3 to 6 months of essential expenses. Based on your current monthly spend of $monthlyOut, a 3-month cushion would be roughly ${(summary.totalExpenses * 3).formatInr(true)}."
+                return "A solid emergency fund covers 3 to 6 months of essential expenses. Based on your current monthly spend of $monthlyOut, a 3-month cushion would be roughly ${(summary.totalExpenses * 3L).formatInr(true)}."
             }
 
             // 1. Check for specific merchant in user query
@@ -457,7 +457,8 @@ User Question: $query
                 lower.contains("cut") || lower.contains("save") || lower.contains("recommend") || lower.contains("advice") -> {
                     val topCat = summary.categoryBreakdown.firstOrNull()
                     if (topCat != null) {
-                        "${topCat.categoryName} is your largest expense at ${String.format(Locale.ENGLISH, "%.1f", topCat.percentageOfTotal)}% (${topCat.amount.formatInr(true)}). Trimming it by 15% would save about ${(topCat.amount * 0.15).formatInr(true)} next month."
+                        val potentialSave = Money.fromPaisa((topCat.amount.toPaisa() * 15L) / 100L)
+                        "${topCat.categoryName} is your largest expense at ${String.format(Locale.ENGLISH, "%.1f", topCat.percentageOfTotal)}% (${topCat.amount.formatInr(true)}). Trimming it by 15% would save about ${potentialSave.formatInr(true)} next month."
                     } else {
                         "Keep tracking your daily alerts and verify any flagged items in the Review Center to keep your ledger accurate."
                     }

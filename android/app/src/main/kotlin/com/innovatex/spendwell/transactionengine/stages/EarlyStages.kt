@@ -80,6 +80,11 @@ object Stage3MessageNormalization {
 
 object Stage4SpamAndReminderFilter {
 
+    private val STATEMENT_GENERATION_PATTERNS = listOf(
+        Pattern.compile("(?i)\\b(?:e-?statement|monthly statement|credit card statement|card statement|statement for.*is generated|statement is generated|bill is generated|statement of your.*card)\\b"),
+        Pattern.compile("(?i)\\b(?:total amount due|minimum amount due|min amt due|total amt due|payment due date)\\b")
+    )
+
     private val REMINDER_PATTERNS = listOf(
         // Statements & Bill due notices
         Pattern.compile("(?i)\\b(?:due date|is due on|due on|payable by|pay before|pay by|bill generated|statement generated|statement for.*is generated|bill of.*is generated)\\b"),
@@ -116,6 +121,19 @@ object Stage4SpamAndReminderFilter {
         // 2. Check if it is an OTP or authentication message
         if (SensitiveDataSanitizer.isAuthenticationOrOtpMessage(text)) {
             return DropReason.AUTHENTICATION_OTP
+        }
+
+        // 2b. Unconditionally drop Credit Card / Bank Statement Generation notices (prevents double-counting card swipes)
+        val isExplicitBillPayment = lower.contains("payment received") ||
+            lower.contains("towards your credit card") ||
+            lower.contains("towards credit card") ||
+            lower.contains("bill paid")
+        if (!isExplicitBillPayment) {
+            for (p in STATEMENT_GENERATION_PATTERNS) {
+                if (p.matcher(text).find()) {
+                    return DropReason.PAYMENT_REMINDER_NOT_TRANSACTION
+                }
+            }
         }
 
         // 3. Check if it is promotional spam

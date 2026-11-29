@@ -606,9 +606,9 @@ fun DashboardScreen(
             item {
                 SpendwellEmptyState(
                     title = "No Transactions Yet",
-                    message = "Tap + to log an expense or sync your SMS alerts.",
+                    description = "Tap + to log an expense or sync your SMS alerts.",
                     actionText = "Log Transaction",
-                    onAction = { showLogExpenseSheet = true }
+                    onActionClick = { showLogExpenseSheet = true }
                 )
             }
         } else {

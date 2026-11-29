@@ -1,9 +1,11 @@
 package com.innovatex.spendwell.ai.model
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import com.innovatex.spendwell.core.DispatcherProvider
 import com.innovatex.spendwell.data.preferences.UserPreferencesRepository
@@ -21,6 +23,22 @@ import java.net.URL
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+
+enum class LlmSuitability {
+    RECOMMENDED,
+    COMPATIBLE,
+    NOT_RECOMMENDED
+}
+
+data class DeviceAiCapabilityReport(
+    val deviceModel: String,
+    val chipset: String,
+    val totalRamGb: Double,
+    val cpuCores: Int,
+    val suitability: LlmSuitability,
+    val recommendedEngineMode: String,
+    val recommendationReason: String
+)
 
 sealed class ModelDownloadState {
     object NotDownloaded : ModelDownloadState()
@@ -68,6 +86,53 @@ class ModelDownloadManager @Inject constructor(
         } else {
             _downloadState.value = ModelDownloadState.NotDownloaded
         }
+    }
+
+    /**
+     * Evaluates device RAM, chipset (SoC), and CPU cores to recommend whether
+     * the 1.42 GB on-device Gemma 2B LLM should be enabled or if the Deterministic
+     * Regex Engine is a better fit for smooth performance.
+     */
+    fun assessDeviceCapability(): DeviceAiCapabilityReport {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memInfo)
+        val totalRamGb = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
+        val cpuCores = Runtime.getRuntime().availableProcessors()
+        val chipset = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MODEL.takeIf { it.isNotBlank() && it != "unknown" } ?: Build.HARDWARE
+        } else {
+            Build.HARDWARE
+        }
+        val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+
+        val (suitability, mode, reason) = when {
+            totalRamGb >= 7.2 && cpuCores >= 8 -> Triple(
+                LlmSuitability.RECOMMENDED,
+                "AUTO",
+                "Recommended: $deviceModel ($chipset, ${String.format("%.1f", totalRamGb)} GB RAM) can run Gemma 2B smoothly alongside Regex."
+            )
+            totalRamGb >= 5.2 -> Triple(
+                LlmSuitability.COMPATIBLE,
+                "AUTO",
+                "Compatible: ${String.format("%.1f", totalRamGb)} GB RAM detected. Use Auto mode (Regex primary, Gemma 2B on-demand)."
+            )
+            else -> Triple(
+                LlmSuitability.NOT_RECOMMENDED,
+                "APP_ENGINE",
+                "Regex Recommended: ${String.format("%.1f", totalRamGb)} GB RAM is below the 6 GB threshold for Gemma 2B (1.42 GB). Use the instant Regex Engine."
+            )
+        }
+
+        return DeviceAiCapabilityReport(
+            deviceModel = deviceModel,
+            chipset = chipset,
+            totalRamGb = totalRamGb,
+            cpuCores = cpuCores,
+            suitability = suitability,
+            recommendedEngineMode = mode,
+            recommendationReason = reason
+        )
     }
 
     /**
