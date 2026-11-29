@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -391,6 +394,66 @@ fun DashboardScreen(
                     }
                 }
             )
+        }
+
+        // 3b. Horizontal Date Strip (Shows each day's spend at a glance; tap any date)
+        if (state.dayStrip.isNotEmpty()) {
+            item {
+                val stripState = rememberLazyListState(
+                    initialFirstVisibleItemIndex = (state.dayStrip.size - 5).coerceAtLeast(0)
+                )
+                LazyRow(
+                    state = stripState,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(state.dayStrip, key = { it.timestamp }) { dayItem ->
+                        val isActive = state.selectedGranularity == TimeGranularity.DAILY && dayItem.isSelected
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (isActive) MaterialTheme.colorScheme.primary
+                                    else CardSurfaceWhite
+                                )
+                                .border(
+                                    width = 0.5.dp,
+                                    color = if (isActive) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { viewModel.selectDay(dayItem.timestamp) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = dayItem.dayOfWeek,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = if (isActive) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = dayItem.dayOfMonth,
+                                style = MaterialTheme.typography.titleMedium.tabularNums(),
+                                fontWeight = FontWeight.Bold,
+                                color = if (isActive) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (state.isBalanceObfuscated) "••"
+                                else if (dayItem.spent.isPositive) dayItem.spent.formatInr(false)
+                                else "₹0",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp).tabularNums(),
+                                fontWeight = FontWeight.Medium,
+                                color = if (isActive) MaterialTheme.colorScheme.onPrimary
+                                else if (dayItem.spent.isPositive) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // 4. Hero Summary Card (Adapts to Day / Week / Month / Custom)

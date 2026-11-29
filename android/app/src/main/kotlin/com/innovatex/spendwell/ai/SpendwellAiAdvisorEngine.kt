@@ -591,28 +591,35 @@ User Question: $query
                 runDeterministicAppEngine()
         }
 
-        // Attempt LLM execution safely (never crash on native/OOM errors)
-        if (isModelFileExisting) {
-            try {
-                val llm = getOrInitLlmInference(modelFile)
-                if (llm != null) {
-                    val prompt = buildGemmaPrompt(
-                        userName = userName,
-                        query = query,
-                        summary = summary,
-                        recurring = recurring,
-                        accounts = accounts,
-                        recentTransactions = allTx.sortedByDescending { it.timestamp }.take(20),
-                        priorSummary = priorSummary,
-                        recentChatTurns = recentChatTurns
-                    )
-                    val gemmaResponse = runGemmaInference(llm, prompt)
-                    if (!gemmaResponse.isNullOrBlank()) {
-                        return@withContext gemmaResponse.trim()
-                    }
+        // Attempt isolated :llm inference safely (never crashes the main app process)
+        if (isModelFileExisting && isModelBinaryValid(modelFile) && !isNativeCrashTrippedFor(modelFile)) {
+            val prompt = buildGemmaPrompt(
+                userName = userName,
+                query = query,
+                summary = summary,
+                recurring = recurring,
+                accounts = accounts,
+                recentTransactions = allTx.sortedByDescending { it.timestamp }.take(20),
+                priorSummary = priorSummary,
+                recentChatTurns = recentChatTurns
+            )
+            val (gemmaResponse, err) = LlmProcessClient.runIsolatedInference(
+                context = context,
+                modelPath = modelFile.absolutePath,
+                prompt = prompt
+            )
+            if (!gemmaResponse.isNullOrBlank()) {
+                return@withContext gemmaResponse.trim()
+            }
+            if (!err.isNullOrBlank()) {
+                logAiDebug("Isolated :llm fallback triggered: $err")
+                lastInferenceErrorMessage = err
+                if (err.contains("terminated unexpectedly", ignoreCase = true)) {
+                    llmGuardPrefs.edit()
+                        .putLong("tripped_file_size", modelFile.length())
+                        .putString("last_native_crash_stage", "isolated_llm_process")
+                        .apply()
                 }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Gemma inference fallback triggered: ${t.message}")
             }
         }
 
@@ -750,11 +757,9 @@ User Question: $query
             if (mode == "APP_ENGINE") return@withContext Pair(false, emptyMap())
 
             val modelFile = modelDownloadManager.getModelFile()
-            val llm = try {
-                getOrInitLlmInference(modelFile)
-            } catch (_: Throwable) {
-                null
-            } ?: return@withContext Pair(false, emptyMap())
+            if (!isModelBinaryValid(modelFile) || isNativeCrashTrippedFor(modelFile)) {
+                return@withContext Pair(false, emptyMap())
+            }
 
             val lines = candidates.take(10).joinToString("\n") { (id, desc) -> "$id: $desc" }
             val prompt = """
@@ -766,11 +771,23 @@ $lines
 <start_of_turn>model
 """.trimIndent()
 
-            val raw = try {
-                runGemmaInference(llm, prompt)
-            } catch (_: Throwable) {
-                null
-            } ?: return@withContext Pair(true, emptyMap())
+            val (raw, err) = LlmProcessClient.runIsolatedInference(
+                context = context,
+                modelPath = modelFile.absolutePath,
+                prompt = prompt
+            )
+            if (raw.isNullOrBlank()) {
+                if (!err.isNullOrBlank()) {
+                    logAiDebug("Audit :llm fallback: $err")
+                    if (err.contains("terminated unexpectedly", ignoreCase = true)) {
+                        llmGuardPrefs.edit()
+                            .putLong("tripped_file_size", modelFile.length())
+                            .putString("last_native_crash_stage", "isolated_llm_audit")
+                            .apply()
+                    }
+                }
+                return@withContext Pair(false, emptyMap())
+            }
 
             val result = mutableMapOf<String, String>()
             raw.lines().forEach { line ->

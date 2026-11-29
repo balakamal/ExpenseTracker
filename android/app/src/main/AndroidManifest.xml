@@ -95,6 +95,12 @@
             </intent-filter>
         </service>
 
+        <!-- Isolated On-Device LLM Inference Process (protects main UI from native C++ aborts) -->
+        <service
+            android:name=".ai.LlmInferenceService"
+            android:exported="false"
+            android:process=":llm" />
+
         <!-- Glance Home Screen AppWidgets -->
         <receiver
             android:name=".integrations.widget.SmallSpendwellWidgetReceiver"

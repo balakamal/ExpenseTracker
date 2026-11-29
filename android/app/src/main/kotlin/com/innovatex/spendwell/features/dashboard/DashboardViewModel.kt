@@ -25,14 +25,27 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
+
+data class DayStripItem(
+    val dayOfWeek: String,
+    val dayOfMonth: String,
+    val timestamp: Long,
+    val spent: Money,
+    val isSelected: Boolean
+)
 
 data class DashboardUiState(
     val isLoading: Boolean = true,
     val netBalance: Money = Money.ZERO,
     val isBalanceObfuscated: Boolean = false,
     val selectedGranularity: TimeGranularity = TimeGranularity.MONTHLY,
+    val selectedDailyTimestamp: Long = System.currentTimeMillis(),
+    val dayStrip: List<DayStripItem> = emptyList(),
     val selectedCustomRange: Pair<Long, Long> = Pair(
         System.currentTimeMillis() - (7L * 24 * 60 * 60 * 1000L),
         System.currentTimeMillis()
@@ -56,11 +69,12 @@ private data class DashboardRepoData(
     val pendingReviewCount: Int
 )
 
-private data class Tuple4Dashboard(
+private data class Tuple5Dashboard(
     val cycleStartDay: Int,
     val userName: String,
     val granularity: TimeGranularity,
-    val customRange: Pair<Long, Long>
+    val customRange: Pair<Long, Long>,
+    val selectedDayTimestamp: Long
 )
 
 @HiltViewModel
@@ -75,6 +89,7 @@ class DashboardViewModel @Inject constructor(
     private val isImportingFlow = MutableStateFlow(false)
     private val importMessageFlow = MutableStateFlow<String?>(null)
     private val selectedGranularityFlow = MutableStateFlow(TimeGranularity.MONTHLY)
+    private val selectedDailyTimestampFlow = MutableStateFlow(System.currentTimeMillis())
     private val selectedCustomRangeFlow = MutableStateFlow(
         Pair(
             System.currentTimeMillis() - (7L * 24 * 60 * 60 * 1000L),
@@ -103,9 +118,10 @@ class DashboardViewModel @Inject constructor(
         userPreferencesRepository.cycleStartDay,
         userPreferencesRepository.userName,
         selectedGranularityFlow,
-        selectedCustomRangeFlow
-    ) { cycleStartDay, userName, granularity, customRange ->
-        Tuple4Dashboard(cycleStartDay, userName, granularity, customRange)
+        selectedCustomRangeFlow,
+        selectedDailyTimestampFlow
+    ) { cycleStartDay, userName, granularity, customRange, selectedDayTs ->
+        Tuple5Dashboard(cycleStartDay, userName, granularity, customRange, selectedDayTs)
     }
 
     val uiState: StateFlow<DashboardUiState> = combine(
@@ -115,7 +131,7 @@ class DashboardViewModel @Inject constructor(
         importMessageFlow,
         filterPrefsFlow
     ) { repoData, obfuscated, importing, importMsg, filterPrefs ->
-        val (cycleStartDay, userName, granularity, customRange) = filterPrefs
+        val (cycleStartDay, userName, granularity, customRange, selectedDayTs) = filterPrefs
         try {
             var totalBalance = Money.ZERO
             repoData.accounts.forEach { totalBalance += it.currentBalance }
@@ -133,7 +149,7 @@ class DashboardViewModel @Inject constructor(
             )
             val daily = FinancialAnalyticsEngine.analyzeDaily(
                 transactions = repoData.transactions,
-                targetTimestamp = cal.timeInMillis
+                targetTimestamp = selectedDayTs
             )
             val custom = FinancialAnalyticsEngine.analyzeCustomRange(
                 transactions = repoData.transactions,
@@ -141,17 +157,32 @@ class DashboardViewModel @Inject constructor(
                 endTime = customRange.second
             )
 
+            val dayStrip = buildDayStrip(repoData.transactions, selectedDayTs)
+            val dayFilteredTx = if (granularity == TimeGranularity.DAILY) {
+                val selCal = Calendar.getInstance().apply { timeInMillis = selectedDayTs }
+                val selYear = selCal.get(Calendar.YEAR)
+                val selDay = selCal.get(Calendar.DAY_OF_YEAR)
+                repoData.transactions.filter { tx ->
+                    val tc = Calendar.getInstance().apply { timeInMillis = tx.timestamp }
+                    tc.get(Calendar.YEAR) == selYear && tc.get(Calendar.DAY_OF_YEAR) == selDay
+                }
+            } else {
+                repoData.transactions.take(6)
+            }
+
             DashboardUiState(
                 isLoading = false,
                 netBalance = totalBalance,
                 isBalanceObfuscated = obfuscated,
                 selectedGranularity = granularity,
+                selectedDailyTimestamp = selectedDayTs,
+                dayStrip = dayStrip,
                 selectedCustomRange = customRange,
                 monthlySummary = summary,
                 weeklySummary = weekly,
                 dailySummary = daily,
                 customSummary = custom,
-                recentTransactions = repoData.transactions.take(6),
+                recentTransactions = dayFilteredTx,
                 accounts = repoData.accounts,
                 pendingReviewCount = repoData.pendingReviewCount,
                 isImporting = importing,
@@ -187,6 +218,35 @@ class DashboardViewModel @Inject constructor(
 
     fun setGranularity(granularity: TimeGranularity) {
         selectedGranularityFlow.value = granularity
+    }
+
+    fun selectDay(timestamp: Long) {
+        selectedDailyTimestampFlow.value = timestamp
+        selectedGranularityFlow.value = TimeGranularity.DAILY
+    }
+
+    private fun buildDayStrip(transactions: List<Transaction>, selectedTs: Long): List<DayStripItem> {
+        val selCal = Calendar.getInstance().apply { timeInMillis = selectedTs }
+        val selYear = selCal.get(Calendar.YEAR)
+        val selDay = selCal.get(Calendar.DAY_OF_YEAR)
+        val dowFmt = SimpleDateFormat("EEE", Locale.ENGLISH)
+        val domFmt = SimpleDateFormat("d", Locale.ENGLISH)
+
+        return (13 downTo 0).map { daysAgo ->
+            val dayCal = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, -daysAgo)
+            }
+            val ts = dayCal.timeInMillis
+            val summary = FinancialAnalyticsEngine.analyzeDaily(transactions, ts)
+            val isSel = dayCal.get(Calendar.YEAR) == selYear && dayCal.get(Calendar.DAY_OF_YEAR) == selDay
+            DayStripItem(
+                dayOfWeek = dowFmt.format(Date(ts)),
+                dayOfMonth = domFmt.format(Date(ts)),
+                timestamp = ts,
+                spent = summary.totalExpenses,
+                isSelected = isSel
+            )
+        }
     }
 
     fun setCustomRange(startTime: Long, endTime: Long) {
