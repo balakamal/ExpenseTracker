@@ -34,6 +34,7 @@ data class ExtractedFinancialInfo(
     val utrNumber: String?,
     val isRefund: Boolean = false,
     val isReversal: Boolean = false,
+    val availableBalance: Money? = null,
     val timestamp: Long
 )
 

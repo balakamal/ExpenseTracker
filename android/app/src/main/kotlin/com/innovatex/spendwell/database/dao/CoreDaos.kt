@@ -43,6 +43,9 @@ interface AccountDao {
     @Query("UPDATE financial_accounts SET currentBalancePaisa = currentBalancePaisa + :deltaPaisa WHERE id = :accountId")
     suspend fun adjustBalance(accountId: String, deltaPaisa: Long)
 
+    @Query("UPDATE financial_accounts SET currentBalancePaisa = :balancePaisa WHERE id = :accountId")
+    suspend fun setBalance(accountId: String, balancePaisa: Long)
+
     @Query("SELECT * FROM credit_cards ORDER BY cardName ASC")
     fun observeCreditCards(): Flow<List<CreditCardEntity>>
 

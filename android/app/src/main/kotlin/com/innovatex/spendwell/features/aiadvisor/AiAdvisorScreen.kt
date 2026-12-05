@@ -107,8 +107,8 @@ fun AiAdvisorScreen(
     var inputText by remember { mutableStateOf("") }
     var isThinking by remember { mutableStateOf(false) }
 
-    val isGemmaReady = remember { engine.isGemmaModelReady() }
     val isModelDownloaded by engine.isModelDownloaded.collectAsState(initial = false)
+    val isGemmaReady = remember(isModelDownloaded) { engine.isGemmaModelReady() }
     val aiEngineMode by engine.aiEngineMode.collectAsState(initial = "AUTO")
     var engineMenuExpanded by remember { mutableStateOf(false) }
 

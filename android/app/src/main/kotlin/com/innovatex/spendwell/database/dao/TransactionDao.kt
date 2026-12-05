@@ -46,7 +46,7 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE isReviewed = 0 OR status = 'NEEDS_REVIEW'")
     fun observePendingReviewCount(): Flow<Int>
 
-    @Query("SELECT * FROM transactions WHERE (referenceId IS NOT NULL AND referenceId = :refId) OR (utrNumber IS NOT NULL AND utrNumber = :utr) LIMIT 5")
+    @Query("SELECT * FROM transactions WHERE (:refId IS NOT NULL AND (referenceId = :refId OR utrNumber = :refId)) OR (:utr IS NOT NULL AND (utrNumber = :utr OR referenceId = :utr)) LIMIT 5")
     suspend fun findCandidatesByUtrOrRef(refId: String?, utr: String?): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE amountPaisa = :amountPaisa AND timestamp BETWEEN :startTime AND :endTime")

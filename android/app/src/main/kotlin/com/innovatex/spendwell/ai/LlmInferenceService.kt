@@ -57,11 +57,11 @@ class LlmInferenceService : Service() {
             executor.execute {
                 val bundle = Bundle()
                 try {
-                    val response = executeNativeInference(File(modelPath), prompt)
+                    val (response, errorDetail) = executeNativeInference(File(modelPath), prompt)
                     if (!response.isNullOrBlank()) {
                         bundle.putString(KEY_RESPONSE, response)
                     } else {
-                        bundle.putString(KEY_ERROR, "Empty response from on-device model")
+                        bundle.putString(KEY_ERROR, errorDetail ?: "Empty response from on-device model")
                     }
                 } catch (t: Throwable) {
                     bundle.putString(KEY_ERROR, t.cause?.message ?: t.message ?: t.javaClass.simpleName)
@@ -87,24 +87,31 @@ class LlmInferenceService : Service() {
         super.onDestroy()
     }
 
-    private fun executeNativeInference(modelFile: File, prompt: String): String? = synchronized(llmLock) {
-        if (!modelFile.exists()) return@synchronized null
+    private fun executeNativeInference(modelFile: File, prompt: String): Pair<String?, String?> = synchronized(llmLock) {
+        if (!modelFile.exists()) return@synchronized Pair(null, "Model file not found at ${modelFile.absolutePath}")
 
+        var initError: String? = null
         if (llmInstance == null || loadedModelPath != modelFile.absolutePath) {
-            llmInstance = initNativeEngine(modelFile)
+            val (instance, err) = initNativeEngine(modelFile)
+            llmInstance = instance
+            initError = err
             if (llmInstance != null) {
                 loadedModelPath = modelFile.absolutePath
             }
         }
-        val instance = llmInstance ?: return@synchronized null
+        val instance = llmInstance ?: return@synchronized Pair(null, initError ?: "Failed to initialize on-device LLM runtime")
+
+        val inferenceErrors = mutableListOf<String>()
 
         // 1. MediaPipe generateResponse
         try {
             val generateMethod = instance.javaClass.getMethod("generateResponse", String::class.java)
             val response = generateMethod.invoke(instance, prompt) as? String
-            if (!response.isNullOrBlank()) return@synchronized response.trim()
+            if (!response.isNullOrBlank()) return@synchronized Pair(response.trim(), null)
         } catch (t: Throwable) {
-            Log.w(TAG, "MediaPipe generateResponse failed: ${t.cause?.message ?: t.message}")
+            val msg = t.cause?.message ?: t.message ?: t.javaClass.simpleName
+            Log.w(TAG, "MediaPipe generateResponse failed: $msg")
+            inferenceErrors.add("MediaPipe: $msg")
         }
 
         // 2. LiteRT-LM createConversation + sendMessage
@@ -120,26 +127,29 @@ class LlmInferenceService : Service() {
                 if (sendMethod != null) {
                     val result = sendMethod.invoke(conversation, prompt)
                     if (result is String && result.isNotBlank()) {
-                        return@synchronized result.trim()
+                        return@synchronized Pair(result.trim(), null)
                     } else if (result != null) {
                         val textProp = result.javaClass.methods.firstOrNull {
                             it.name == "getText" || it.name == "getContent"
                         }
                         val str = (textProp?.invoke(result) as? String) ?: result.toString()
                         if (str.isNotBlank() && !str.startsWith(result.javaClass.name)) {
-                            return@synchronized str.trim()
+                            return@synchronized Pair(str.trim(), null)
                         }
                     }
                 }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "LiteRT-LM sendMessage failed: ${t.cause?.message ?: t.message}")
+            val msg = t.cause?.message ?: t.message ?: t.javaClass.simpleName
+            Log.w(TAG, "LiteRT-LM sendMessage failed: $msg")
+            inferenceErrors.add("LiteRT-LM: $msg")
         }
 
-        null
+        Pair(null, inferenceErrors.joinToString("; ").ifBlank { "Empty response from on-device model" })
     }
 
-    private fun initNativeEngine(modelFile: File): Any? {
+    private fun initNativeEngine(modelFile: File): Pair<Any?, String?> {
+        val errors = mutableListOf<String>()
         // 1. MediaPipe Tasks GenAI LlmInference (CPU backend preferred)
         try {
             val optionsClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference\$LlmInferenceOptions")
@@ -157,9 +167,12 @@ class LlmInferenceService : Service() {
             } catch (_: Throwable) {}
             val options = builder.javaClass.getMethod("build").invoke(builder)
             val llmClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference")
-            return llmClass.getMethod("createFromOptions", Context::class.java, optionsClass).invoke(null, this, options)
+            val instance = llmClass.getMethod("createFromOptions", Context::class.java, optionsClass).invoke(null, this, options)
+            return Pair(instance, null)
         } catch (t: Throwable) {
-            Log.w(TAG, "MediaPipe init failed in :llm: ${t.cause?.message ?: t.message}")
+            val msg = t.cause?.message ?: t.message ?: t.javaClass.simpleName
+            Log.w(TAG, "MediaPipe init failed in :llm: $msg")
+            errors.add("MediaPipe init: $msg")
         }
 
         // 2. LiteRT-LM Engine fallback
@@ -197,18 +210,22 @@ class LlmInferenceService : Service() {
                     val engineClass = Class.forName("com.google.ai.edge.litertlm.Engine")
                     val engineInstance = engineClass.getConstructor(engineConfigClass).newInstance(config)
                     engineClass.getMethod("initialize").invoke(engineInstance)
-                    return engineInstance
+                    return Pair(engineInstance, null)
                 }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "LiteRT-LM init failed in :llm: ${t.cause?.message ?: t.message}")
+            val msg = t.cause?.message ?: t.message ?: t.javaClass.simpleName
+            Log.w(TAG, "LiteRT-LM init failed in :llm: $msg")
+            errors.add("LiteRT-LM init: $msg")
         }
-        return null
+        return Pair(null, errors.joinToString("; ").ifBlank { "No compatible LLM runtime found" })
     }
 }
 
 /**
  * Main-process client that communicates with [LlmInferenceService] in `:llm`.
+ * Keeps the service bound so the 1.4GB model stays warm across turns, and
+ * uses a 120s timeout to accommodate cold-start CPU loading.
  * Returns Pair(responseText, errorOrCrashReason).
  */
 object LlmProcessClient {
@@ -216,12 +233,12 @@ object LlmProcessClient {
         context: Context,
         modelPath: String,
         prompt: String,
-        timeoutMs: Long = 25_000L
+        timeoutMs: Long = 120_000L
     ): Pair<String?, String?> {
         val resultDeferred = CompletableDeferred<Pair<String?, String?>>()
         val replyHandler = object : Handler(Looper.getMainLooper()) {
             override fun handleMessage(msg: Message) {
-                if (msg.what == LlmInferenceService.MSG_RESULT) {
+                if (msg.what == LlmInferenceService.MSG_RESULT && !resultDeferred.isCompleted) {
                     val resp = msg.data.getString(LlmInferenceService.KEY_RESPONSE)
                     val err = msg.data.getString(LlmInferenceService.KEY_ERROR)
                     resultDeferred.complete(Pair(resp, err))
@@ -243,7 +260,9 @@ object LlmProcessClient {
                     }
                     serviceMessenger.send(msg)
                 } catch (t: Throwable) {
-                    resultDeferred.complete(Pair(null, "IPC send failed: ${t.message}"))
+                    if (!resultDeferred.isCompleted) {
+                        resultDeferred.complete(Pair(null, "IPC send failed: ${t.message}"))
+                    }
                 }
             }
 
@@ -255,20 +274,20 @@ object LlmProcessClient {
         }
 
         return try {
-            val intent = Intent(context, LlmInferenceService::class.java)
-            bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            val intent = Intent(context.applicationContext, LlmInferenceService::class.java)
+            bound = context.applicationContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
             if (!bound) {
                 Pair(null, "Unable to bind :llm inference service")
             } else {
                 withTimeoutOrNull(timeoutMs) { resultDeferred.await() }
-                    ?: Pair(null, "On-device inference timed out")
+                    ?: Pair(null, "On-device inference timed out after ${timeoutMs / 1000}s")
             }
         } catch (t: Throwable) {
             Pair(null, t.message ?: "Isolated inference failed")
         } finally {
             if (bound) {
                 try {
-                    context.unbindService(connection)
+                    context.applicationContext.unbindService(connection)
                 } catch (_: Throwable) {}
             }
         }

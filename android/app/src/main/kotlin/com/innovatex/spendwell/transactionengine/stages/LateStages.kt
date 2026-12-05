@@ -39,12 +39,18 @@ object Stage9DuplicateCandidateDetection {
         }
 
         // 2. Fuzzy window check: amount matches within 2-hour window for generic/bank-fallback labels,
-        //    and 20-minute window for named merchants / same-account alerts
+        //    20-minute window for named merchants / same-account alerts,
+        //    and 15-minute cross-channel window for same amount + same direction (e.g., Bank SMS + UPI/Card SMS)
+        val crossChannelWindowMs = 15 * 60 * 1000L
         val windowMs = 20 * 60 * 1000L
         val genericWindowMs = 2 * 60 * 60 * 1000L
         val startTime = info.timestamp - genericWindowMs
         val endTime = info.timestamp + genericWindowMs
         val candidates = txDao.findCandidatesByAmountAndWindow(info.amount.toPaisa(), startTime, endTime)
+            .filter {
+                it.status != TransactionStatus.FAILED.name &&
+                    it.status != TransactionStatus.REVERSED.name
+            }
 
         val potentialDuplicate = candidates.firstOrNull { existing ->
             val deltaMs = kotlin.math.abs(existing.timestamp - info.timestamp)
@@ -53,13 +59,14 @@ object Stage9DuplicateCandidateDetection {
             val hasGenericMerchant = isGenericOrBankLabel(existing.description) ||
                 isGenericOrBankLabel(info.normalizedMerchant)
 
-            (withinStandardWindow && (
-                existing.accountLast4Matches(info.accountLast4) ||
-                    existing.merchantMatches(info.normalizedMerchant) ||
-                    (info.accountLast4 == null && existing.description.isNotBlank() && info.normalizedMerchant.isNotBlank() &&
-                        (existing.description.contains(info.normalizedMerchant, ignoreCase = true) ||
-                            info.normalizedMerchant.contains(existing.description, ignoreCase = true)))
-                )) ||
+            (sameType && deltaMs <= crossChannelWindowMs) ||
+                (withinStandardWindow && (
+                    existing.accountLast4Matches(info.accountLast4) ||
+                        existing.merchantMatches(info.normalizedMerchant) ||
+                        (info.accountLast4 == null && existing.description.isNotBlank() && info.normalizedMerchant.isNotBlank() &&
+                            (existing.description.contains(info.normalizedMerchant, ignoreCase = true) ||
+                                info.normalizedMerchant.contains(existing.description, ignoreCase = true)))
+                    )) ||
                 (sameType && deltaMs <= genericWindowMs && hasGenericMerchant)
         }
 
@@ -416,12 +423,16 @@ object Stage12LedgerPersistence {
 
         // Update account balance only if confirmed and successful (NOT unreviewed duplicate candidates)
         if (accountId != null && txStatus == TransactionStatus.SUCCESSFUL) {
-            val delta = if (info.transactionType == TransactionType.CREDIT) {
-                info.amount.toPaisa()
+            if (info.availableBalance != null) {
+                db.accountDao().setBalance(accountId, info.availableBalance.toPaisa())
             } else {
-                -info.amount.toPaisa()
+                val delta = if (info.transactionType == TransactionType.CREDIT) {
+                    info.amount.toPaisa()
+                } else {
+                    -info.amount.toPaisa()
+                }
+                db.accountDao().adjustBalance(accountId, delta)
             }
-            db.accountDao().adjustBalance(accountId, delta)
         }
 
         // If duplicate candidate for review, store candidate record

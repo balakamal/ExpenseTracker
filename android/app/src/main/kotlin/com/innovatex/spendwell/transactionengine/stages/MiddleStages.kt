@@ -54,6 +54,9 @@ object Stage6StructuredExtraction {
         Pattern.compile("(?i)\\b(?:x{2,}|[*]{2,})([0-9]{4})\\b")
     )
 
+    // Available / Closing Balance
+    private val BALANCE_PATTERN = Pattern.compile("(?i)(?:avl\\.?\\s*bal(?:ance)?|available\\s*bal(?:ance)?|closing\\s*bal(?:ance)?|bal(?:ance)?)\\s*(?:is|:|-)?\\s*(?:rs\\.?|inr|₹)?\\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)(?![0-9])")
+
     // Reference ID / UTR / RRN
     private val REF_PATTERNS = listOf(
         Pattern.compile("(?i)\\b(?:utr|upi\\s*ref(?:\\s*no)?|rrn|ref(?:\\s*no)?|txn(?:\\s*id)?|reference)\\s*[:#]?\\s*([A-Za-z0-9]{6,22})\\b"),
@@ -86,8 +89,11 @@ object Stage6StructuredExtraction {
         val money = Money.fromString(amountStr)
         if (money.isZero) return null
 
-        // 2. Transaction Type
-        val isCredit = lower.contains("credited") || lower.contains("received") || lower.contains("deposited") || lower.contains("refunded")
+        // 2. Transaction Type (prefer explicit debit/credit verbs; avoid false credit on "payment received for your credit card")
+        val hasDebitVerb = Regex("(?i)\\b(?:debited|withdrawn|spent|deducted|charged|purchase|paid)\\b").containsMatchIn(text)
+        val hasCreditVerb = Regex("(?i)\\b(?:credited|deposited|refunded|cashback)\\b").containsMatchIn(text) ||
+            (lower.contains("received") && !hasDebitVerb && !lower.contains("for your credit card"))
+        val isCredit = hasCreditVerb && !Regex("(?i)\\b(?:debited|withdrawn|spent|deducted)\\b").containsMatchIn(text)
         val type = if (isCredit) TransactionType.CREDIT else TransactionType.DEBIT
 
         // 3. Status and Lifecycle flags
@@ -130,16 +136,38 @@ object Stage6StructuredExtraction {
             }
         }
 
-        // 6. Raw Merchant extraction
+        // 6. Raw Merchant extraction (skip account/currency noise so later patterns still match)
         var rawMerchant: String? = null
         for (pattern in MERCHANT_PATTERNS) {
             val m = pattern.matcher(text)
-            if (m.find()) {
-                val match = m.group(1)?.trim()
-                if (!match.isNullOrBlank() && match.length > 2 && !match.startsWith("₹") && !match.all { it.isDigit() }) {
+            while (m.find()) {
+                val match = m.group(1)?.trim() ?: continue
+                val matchLower = match.lowercase(Locale.ROOT)
+                val isNoise = match.length <= 2 ||
+                    match.startsWith("₹") ||
+                    matchLower.startsWith("rs") ||
+                    matchLower.startsWith("inr") ||
+                    matchLower.startsWith("a/c") ||
+                    matchLower.startsWith("acct") ||
+                    matchLower.startsWith("account") ||
+                    matchLower.startsWith("card") ||
+                    matchLower.startsWith("xx") ||
+                    match.all { it.isDigit() }
+                if (!isNoise) {
                     rawMerchant = match
                     break
                 }
+            }
+            if (rawMerchant != null) break
+        }
+
+        // 6b. Available / Closing Balance extraction
+        var availableBalance: Money? = null
+        val balMatcher = BALANCE_PATTERN.matcher(text)
+        if (balMatcher.find()) {
+            val balStr = balMatcher.group(1)
+            if (!balStr.isNullOrBlank()) {
+                availableBalance = Money.fromString(balStr)
             }
         }
 
@@ -167,6 +195,7 @@ object Stage6StructuredExtraction {
             utrNumber = utr,
             isRefund = isRefund,
             isReversal = isReversal,
+            availableBalance = availableBalance,
             timestamp = normalized.signal.timestamp
         )
     }
@@ -181,21 +210,22 @@ object Stage7AmountAndDirectionValidation {
         isRefundOrReversal: Boolean
     ): FinancialNature {
         val lowerMerch = merchantName.lowercase(Locale.ROOT)
+        val lowerRaw = rawText.lowercase(Locale.ROOT)
 
         if (isRefundOrReversal) {
             return FinancialNature.REFUND
         }
 
         // Cash withdrawal
-        if (rawText.contains("cash with") || rawText.contains("atm with") || rawText.contains("atm cash")) {
+        if (lowerRaw.contains("cash with") || lowerRaw.contains("atm with") || lowerRaw.contains("atm cash")) {
             return FinancialNature.CASH_WITHDRAWAL
         }
 
         // Internal transfer / Self-transfer (strictly excluded from consumption expenses)
         if (lowerMerch.contains("self") || lowerMerch.contains("own account") ||
-            rawText.contains("transfer to self") || rawText.contains("self transfer") ||
-            rawText.contains("transfer between own") || rawText.contains("to own a/c") ||
-            rawText.contains("sent to self")
+            lowerRaw.contains("transfer to self") || lowerRaw.contains("self transfer") ||
+            lowerRaw.contains("transfer between own") || lowerRaw.contains("to own a/c") ||
+            lowerRaw.contains("sent to self") || lowerRaw.contains("to self")
         ) {
             return FinancialNature.INTERNAL_TRANSFER
         }
@@ -203,11 +233,11 @@ object Stage7AmountAndDirectionValidation {
         // Credit Card bill payment (strictly excluded from consumption expenses to prevent double/triple counting)
         if (lowerMerch.contains("credit card") || lowerMerch.contains("cc payment") || lowerMerch.contains("cred") ||
             lowerMerch.contains("cc bill") || lowerMerch.contains("card bill") ||
-            rawText.contains("credit card payment") || rawText.contains("card bill paid") ||
-            rawText.contains("towards credit card") || rawText.contains("towards your credit card") ||
-            rawText.contains("towards card") || rawText.contains("payment received for your credit card") ||
-            rawText.contains("payment for card ending") || rawText.contains("credit card bill") ||
-            rawText.contains("cc bill pay")
+            lowerRaw.contains("credit card payment") || lowerRaw.contains("card bill paid") ||
+            lowerRaw.contains("towards credit card") || lowerRaw.contains("towards your credit card") ||
+            lowerRaw.contains("towards card") || lowerRaw.contains("payment received for your credit card") ||
+            lowerRaw.contains("payment for card ending") || lowerRaw.contains("credit card bill") ||
+            lowerRaw.contains("cc bill pay") || lowerRaw.contains("card payment")
         ) {
             return FinancialNature.CREDIT_CARD_BILL_PAYMENT
         }
@@ -220,7 +250,7 @@ object Stage7AmountAndDirectionValidation {
         }
 
         // Loan disbursement
-        if (type == TransactionType.CREDIT && (rawText.contains("loan disburs") || rawText.contains("loan sanctioned"))) {
+        if (type == TransactionType.CREDIT && (lowerRaw.contains("loan disburs") || lowerRaw.contains("loan sanctioned"))) {
             return FinancialNature.LOAN_DISBURSEMENT
         }
 

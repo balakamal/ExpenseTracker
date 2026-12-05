@@ -153,7 +153,7 @@ class SpendwellAiAdvisorEngine @Inject constructor(
 
     fun isGemmaModelReady(): Boolean {
         val file = modelDownloadManager.getModelFile()
-        return file.exists() && file.length() > 50_000_000L && !isNativeCrashTrippedFor(file)
+        return file.exists() && file.length() > 50_000_000L
     }
 
     @Volatile
@@ -592,7 +592,16 @@ User Question: $query
         }
 
         // Attempt isolated :llm inference safely (never crashes the main app process)
-        if (isModelFileExisting && isModelBinaryValid(modelFile) && !isNativeCrashTrippedFor(modelFile)) {
+        var llmFailureReason: String? = null
+        if (!isModelFileExisting) {
+            llmFailureReason = "Model file not found (${modelFile.name})"
+        } else if (!isModelBinaryValid(modelFile)) {
+            llmFailureReason = lastInitErrorMessage ?: "Model binary validation failed"
+        } else {
+            // Clear any stale in-process crash guard since :llm runs in an isolated process
+            if (isNativeCrashTrippedFor(modelFile)) {
+                clearNativeCrashGuard()
+            }
             val prompt = buildGemmaPrompt(
                 userName = userName,
                 query = query,
@@ -609,22 +618,21 @@ User Question: $query
                 prompt = prompt
             )
             if (!gemmaResponse.isNullOrBlank()) {
+                lastInferenceErrorMessage = null
                 return@withContext gemmaResponse.trim()
             }
-            if (!err.isNullOrBlank()) {
-                logAiDebug("Isolated :llm fallback triggered: $err")
-                lastInferenceErrorMessage = err
-                if (err.contains("terminated unexpectedly", ignoreCase = true)) {
-                    llmGuardPrefs.edit()
-                        .putLong("tripped_file_size", modelFile.length())
-                        .putString("last_native_crash_stage", "isolated_llm_process")
-                        .apply()
-                }
-            }
+            llmFailureReason = err ?: "Empty response from on-device model"
+            logAiDebug("Isolated :llm fallback triggered: $llmFailureReason")
+            lastInferenceErrorMessage = llmFailureReason
         }
 
-        // Default / Auto Fallback
-        runDeterministicAppEngine()
+        // Fallback with transparent error reporting when Gemma was explicitly requested or failed
+        val fallbackAnswer = runDeterministicAppEngine()
+        if (selectedEngineMode == "GEMMA_LLM" || llmFailureReason != null) {
+            val reason = llmFailureReason ?: "Unknown inference error"
+            return@withContext "⚠️ Gemma 2B couldn't run ($reason). Showing fast on-device summary instead:\n\n$fallbackAnswer"
+        }
+        fallbackAnswer
     }
 
     // ---------------------------------------------------------
@@ -757,7 +765,7 @@ User Question: $query
             if (mode == "APP_ENGINE") return@withContext Pair(false, emptyMap())
 
             val modelFile = modelDownloadManager.getModelFile()
-            if (!isModelBinaryValid(modelFile) || isNativeCrashTrippedFor(modelFile)) {
+            if (!isModelBinaryValid(modelFile)) {
                 return@withContext Pair(false, emptyMap())
             }
 
@@ -779,12 +787,7 @@ $lines
             if (raw.isNullOrBlank()) {
                 if (!err.isNullOrBlank()) {
                     logAiDebug("Audit :llm fallback: $err")
-                    if (err.contains("terminated unexpectedly", ignoreCase = true)) {
-                        llmGuardPrefs.edit()
-                            .putLong("tripped_file_size", modelFile.length())
-                            .putString("last_native_crash_stage", "isolated_llm_audit")
-                            .apply()
-                    }
+                    lastInferenceErrorMessage = err
                 }
                 return@withContext Pair(false, emptyMap())
             }

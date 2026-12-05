@@ -12,6 +12,7 @@ import com.innovatex.spendwell.analytics.WeeklyFinancialSummary
 import com.innovatex.spendwell.common.Money
 import com.innovatex.spendwell.data.preferences.UserPreferencesRepository
 import com.innovatex.spendwell.domain.model.Account
+import com.innovatex.spendwell.domain.model.AccountType
 import com.innovatex.spendwell.domain.model.Transaction
 import com.innovatex.spendwell.domain.repository.AccountRepository
 import com.innovatex.spendwell.domain.repository.TransactionRepository
@@ -134,40 +135,43 @@ class DashboardViewModel @Inject constructor(
         val (cycleStartDay, userName, granularity, customRange, selectedDayTs) = filterPrefs
         try {
             var totalBalance = Money.ZERO
-            repoData.accounts.forEach { totalBalance += it.currentBalance }
+            repoData.accounts
+                .filter { it.accountType != AccountType.CREDIT_CARD && it.accountType != AccountType.LOAN }
+                .forEach { totalBalance += it.currentBalance }
 
+            val validTransactions = FinancialAnalyticsEngine.filterValidTransactions(repoData.transactions)
             val cal = Calendar.getInstance()
             val summary = FinancialAnalyticsEngine.analyze(
-                transactions = repoData.transactions,
+                transactions = validTransactions,
                 year = cal.get(Calendar.YEAR),
                 monthZeroIndexed = cal.get(Calendar.MONTH),
                 cycleStartDay = cycleStartDay
             )
             val weekly = FinancialAnalyticsEngine.analyzeWeekly(
-                transactions = repoData.transactions,
+                transactions = validTransactions,
                 weekOffset = 0
             )
             val daily = FinancialAnalyticsEngine.analyzeDaily(
-                transactions = repoData.transactions,
+                transactions = validTransactions,
                 targetTimestamp = selectedDayTs
             )
             val custom = FinancialAnalyticsEngine.analyzeCustomRange(
-                transactions = repoData.transactions,
+                transactions = validTransactions,
                 startTime = customRange.first,
                 endTime = customRange.second
             )
 
-            val dayStrip = buildDayStrip(repoData.transactions, selectedDayTs)
+            val dayStrip = buildDayStrip(validTransactions, selectedDayTs)
             val dayFilteredTx = if (granularity == TimeGranularity.DAILY) {
                 val selCal = Calendar.getInstance().apply { timeInMillis = selectedDayTs }
                 val selYear = selCal.get(Calendar.YEAR)
                 val selDay = selCal.get(Calendar.DAY_OF_YEAR)
-                repoData.transactions.filter { tx ->
+                validTransactions.filter { tx ->
                     val tc = Calendar.getInstance().apply { timeInMillis = tx.timestamp }
                     tc.get(Calendar.YEAR) == selYear && tc.get(Calendar.DAY_OF_YEAR) == selDay
                 }
             } else {
-                repoData.transactions.take(6)
+                validTransactions.take(6)
             }
 
             DashboardUiState(

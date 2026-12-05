@@ -50,39 +50,61 @@ class LedgerDeduplicationAuditor @Inject constructor(
                 .filter { it.status != TransactionStatus.FAILED.name && it.status != TransactionStatus.REVERSED.name }
             scanned = recent.size
 
-            // 1. Reclassify any Credit Card Bill Payments accidentally marked as CONSUMPTION_EXPENSE
+            // 1. Reclassify any Credit Card Bill Payments or Self-Transfers accidentally marked as CONSUMPTION_EXPENSE
             for (tx in recent) {
                 if (tx.financialNature == FinancialNature.CONSUMPTION_EXPENSE.name) {
                     val combined = "${tx.description} ${tx.rawMessageSnippet ?: ""}".lowercase(Locale.ROOT)
                     val isCardBillPayment = combined.contains("credit card payment") ||
                         combined.contains("towards credit card") ||
                         combined.contains("towards your credit card") ||
+                        combined.contains("towards card") ||
                         combined.contains("card bill paid") ||
+                        combined.contains("credit card bill") ||
                         combined.contains("cc bill") ||
                         combined.contains("cred club") ||
+                        combined.contains("card payment") ||
                         (combined.contains("cred") && combined.contains("bill"))
 
-                    if (isCardBillPayment) {
-                        txDao.update(
-                            tx.copy(
-                                financialNature = FinancialNature.CREDIT_CARD_BILL_PAYMENT.name,
-                                updatedAt = now
+                    val isSelfTransfer = combined.contains("transfer to self") ||
+                        combined.contains("self transfer") ||
+                        combined.contains("own account") ||
+                        combined.contains("to own a/c") ||
+                        combined.contains("sent to self")
+
+                    when {
+                        isCardBillPayment -> {
+                            txDao.update(
+                                tx.copy(
+                                    financialNature = FinancialNature.CREDIT_CARD_BILL_PAYMENT.name,
+                                    updatedAt = now
+                                )
                             )
-                        )
-                        reclassifiedCount++
+                            reclassifiedCount++
+                        }
+                        isSelfTransfer -> {
+                            txDao.update(
+                                tx.copy(
+                                    financialNature = FinancialNature.INTERNAL_TRANSFER.name,
+                                    updatedAt = now
+                                )
+                            )
+                            reclassifiedCount++
+                        }
                     }
                 }
             }
 
             // 2. Cross-check duplicates & paired self-transfers (Earned vs Spent accuracy)
+            val crossChannelWindowMs = 15 * 60 * 1000L
             val windowMs = 20 * 60 * 1000L
             val genericWindowMs = 2 * 60 * 60 * 1000L
+            val flaggedIds = mutableSetOf<String>()
             for (i in recent.indices) {
                 val a = recent[i]
-                if (a.status == TransactionStatus.NEEDS_REVIEW.name) continue
+                if (a.status == TransactionStatus.NEEDS_REVIEW.name || a.id in flaggedIds) continue
                 for (j in i + 1 until recent.size) {
                     val b = recent[j]
-                    if (b.status == TransactionStatus.NEEDS_REVIEW.name) continue
+                    if (b.status == TransactionStatus.NEEDS_REVIEW.name || b.id in flaggedIds) continue
                     val deltaMs = abs(a.timestamp - b.timestamp)
 
                     // 2a. Same-amount, opposite-direction across accounts within 2h -> Self/Internal Transfer
@@ -102,15 +124,18 @@ class LedgerDeduplicationAuditor @Inject constructor(
                         continue
                     }
 
-                    // 2b. Same-amount, same-direction duplicate check (20m named, 2h generic/bank-fallback)
+                    // 2b. Same-amount, same-direction duplicate check (15m cross-channel, 20m named, 2h generic/bank-fallback)
                     if (a.amountPaisa == b.amountPaisa &&
                         a.type == b.type &&
                         deltaMs <= genericWindowMs
                     ) {
-                        val sameRef = !a.referenceId.isNullOrBlank() && a.referenceId == b.referenceId
+                        val aRefs = listOfNotNull(a.referenceId, a.utrNumber).filter { it.isNotBlank() }.toSet()
+                        val bRefs = listOfNotNull(b.referenceId, b.utrNumber).filter { it.isNotBlank() }.toSet()
+                        val sameRef = aRefs.isNotEmpty() && aRefs.intersect(bRefs).isNotEmpty()
+                        val crossChannelTight = deltaMs <= crossChannelWindowMs
                         val similarDesc = deltaMs <= windowMs && a.description.equals(b.description, ignoreCase = true)
                         val genericMatch = isGenericLabel(a.description) || isGenericLabel(b.description)
-                        if (sameRef || similarDesc || genericMatch) {
+                        if (sameRef || crossChannelTight || similarDesc || genericMatch) {
                             txDao.update(
                                 b.copy(
                                     status = TransactionStatus.NEEDS_REVIEW.name,
@@ -118,6 +143,7 @@ class LedgerDeduplicationAuditor @Inject constructor(
                                     updatedAt = now
                                 )
                             )
+                            flaggedIds.add(b.id)
                             dupDao.insert(
                                 DuplicateCandidateEntity(
                                     id = UUID.randomUUID().toString(),
@@ -125,7 +151,14 @@ class LedgerDeduplicationAuditor @Inject constructor(
                                     duplicateTransactionId = b.id,
                                     similarityScore = if (sameRef) 1.0f else 0.90f,
                                     reasonsJson = JSONArray().apply {
-                                        put("Audit: identical amount within ${if (genericMatch) "2 hours" else "20 minutes"}")
+                                        put(
+                                            when {
+                                                sameRef -> "Audit: identical reference/UTR"
+                                                crossChannelTight -> "Audit: identical amount & type within 15 minutes"
+                                                genericMatch -> "Audit: identical amount within 2 hours"
+                                                else -> "Audit: identical amount within 20 minutes"
+                                            }
+                                        )
                                     }.toString(),
                                     resolved = false
                                 )
