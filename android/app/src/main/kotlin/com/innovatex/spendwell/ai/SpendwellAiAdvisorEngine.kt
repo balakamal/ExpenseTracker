@@ -606,11 +606,11 @@ User Question: $query
                 userName = userName,
                 query = query,
                 summary = summary,
-                recurring = recurring,
-                accounts = accounts,
-                recentTransactions = allTx.sortedByDescending { it.timestamp }.take(20),
-                priorSummary = priorSummary,
-                recentChatTurns = recentChatTurns
+                recurring = recurring.take(5),
+                accounts = accounts.take(5),
+                recentTransactions = allTx.sortedByDescending { it.timestamp }.take(8),
+                priorSummary = priorSummary?.take(200),
+                recentChatTurns = recentChatTurns.takeLast(2)
             )
             val (gemmaResponse, err) = LlmProcessClient.runIsolatedInference(
                 context = context,

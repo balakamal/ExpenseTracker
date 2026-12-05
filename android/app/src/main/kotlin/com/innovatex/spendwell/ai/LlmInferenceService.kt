@@ -87,6 +87,12 @@ class LlmInferenceService : Service() {
         super.onDestroy()
     }
 
+    private fun recordStage(stage: String) {
+        try {
+            File(filesDir, "llm_last_stage.txt").writeText(stage)
+        } catch (_: Throwable) {}
+    }
+
     private fun executeNativeInference(modelFile: File, prompt: String): Pair<String?, String?> = synchronized(llmLock) {
         if (!modelFile.exists()) return@synchronized Pair(null, "Model file not found at ${modelFile.absolutePath}")
 
@@ -105,10 +111,13 @@ class LlmInferenceService : Service() {
 
         // 1. MediaPipe generateResponse
         try {
+            recordStage("mediapipe_generateResponse(chars=${prompt.length})")
             val generateMethod = instance.javaClass.getMethod("generateResponse", String::class.java)
             val response = generateMethod.invoke(instance, prompt) as? String
+            recordStage("idle")
             if (!response.isNullOrBlank()) return@synchronized Pair(response.trim(), null)
         } catch (t: Throwable) {
+            recordStage("idle")
             val msg = t.cause?.message ?: t.message ?: t.javaClass.simpleName
             Log.w(TAG, "MediaPipe generateResponse failed: $msg")
             inferenceErrors.add("MediaPipe: $msg")
@@ -155,7 +164,7 @@ class LlmInferenceService : Service() {
             val optionsClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference\$LlmInferenceOptions")
             val builder = optionsClass.getMethod("builder").invoke(null)
             builder.javaClass.getMethod("setModelPath", String::class.java).invoke(builder, modelFile.absolutePath)
-            builder.javaClass.getMethod("setMaxTokens", Int::class.javaPrimitiveType).invoke(builder, 512)
+            builder.javaClass.getMethod("setMaxTokens", Int::class.javaPrimitiveType).invoke(builder, 1536)
             try {
                 val backendEnum = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference\$Backend")
                 val cpuVal = backendEnum.enumConstants?.firstOrNull { it.toString() == "CPU" }
@@ -167,16 +176,21 @@ class LlmInferenceService : Service() {
             } catch (_: Throwable) {}
             val options = builder.javaClass.getMethod("build").invoke(builder)
             val llmClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference")
+            recordStage("mediapipe_createFromOptions(size=${modelFile.length()})")
             val instance = llmClass.getMethod("createFromOptions", Context::class.java, optionsClass).invoke(null, this, options)
+            recordStage("idle")
             return Pair(instance, null)
         } catch (t: Throwable) {
+            recordStage("idle")
             val msg = t.cause?.message ?: t.message ?: t.javaClass.simpleName
             Log.w(TAG, "MediaPipe init failed in :llm: $msg")
             errors.add("MediaPipe init: $msg")
         }
 
-        // 2. LiteRT-LM Engine fallback
-        try {
+        // 2. LiteRT-LM Engine fallback (only for .litertlm / .task models; .bin is MediaPipe-only)
+        if (!modelFile.name.endsWith(".bin", ignoreCase = true)) {
+            try {
+                recordStage("litert_initialize")
             val engineConfigClass = Class.forName("com.google.ai.edge.litertlm.EngineConfig")
             val backendClass = Class.forName("com.google.ai.edge.litertlm.Backend\$CPU")
             val backendInstance = backendClass.getDeclaredConstructor().newInstance()
@@ -210,13 +224,16 @@ class LlmInferenceService : Service() {
                     val engineClass = Class.forName("com.google.ai.edge.litertlm.Engine")
                     val engineInstance = engineClass.getConstructor(engineConfigClass).newInstance(config)
                     engineClass.getMethod("initialize").invoke(engineInstance)
+                    recordStage("idle")
                     return Pair(engineInstance, null)
                 }
             }
         } catch (t: Throwable) {
+            recordStage("idle")
             val msg = t.cause?.message ?: t.message ?: t.javaClass.simpleName
             Log.w(TAG, "LiteRT-LM init failed in :llm: $msg")
             errors.add("LiteRT-LM init: $msg")
+        }
         }
         return Pair(null, errors.joinToString("; ").ifBlank { "No compatible LLM runtime found" })
     }
@@ -268,7 +285,13 @@ object LlmProcessClient {
 
             override fun onServiceDisconnected(name: ComponentName?) {
                 if (!resultDeferred.isCompleted) {
-                    resultDeferred.complete(Pair(null, "Native :llm worker process terminated unexpectedly"))
+                    val stage = try {
+                        File(context.filesDir, "llm_last_stage.txt").takeIf { it.exists() }?.readText()?.trim()
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    val detail = if (!stage.isNullOrBlank() && stage != "idle") " at stage=$stage" else ""
+                    resultDeferred.complete(Pair(null, "Native :llm worker process terminated unexpectedly$detail"))
                 }
             }
         }
